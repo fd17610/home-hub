@@ -39,7 +39,7 @@ export function Balance() {
           {closed ? <button className="btn" onClick={() => { store.mutate({ table: 'closings', type: 'delete', match: { household_id: household.id, month } }); toast('Mois rouvert'); }}><LockOpen size={16} />Rouvrir le mois</button>
             : month <= monthOf(today()) && <button className="btn" onClick={() => (confirm ? close() : setConfirm(true))}><Lock size={16} />{confirm ? 'Confirmer la clôture' : 'Clôturer le mois'}</button>}
         </div>
-        {confirm && <p className="note">Les dépenses, les revenus et le montant mensuel de ce mois ne pourront plus changer. Vous pourrez toujours le rouvrir.</p>}
+        {confirm && <p className="note">Les dépenses et les revenus de ce mois ne pourront plus changer. Vous pourrez toujours le rouvrir.</p>}
         {closed && <p className="note">Mois clôturé. Les remboursements et versements restent possibles.</p>}
         <div className="scroll"><table>
           <thead><tr><td /> {r.lines.map(l => <th key={l.member.id} scope="col"><Dot m={l.member} />{l.member.name}</th>)}</tr></thead>
@@ -49,7 +49,7 @@ export function Balance() {
               <tr key={label} className={k ? 'total' : ''}><th scope="row">{label}</th>{r.lines.map(l => <td key={l.member.id}>{f(l) > 0 ? '+' : ''}{money(f(l) || 0)}</td>)}</tr>
             ))}
           </tbody></table></div>
-        <p className="field-hint">Un solde positif est à recevoir, un solde négatif est à rembourser. Les achats payés par le compte commun n’entrent pas dans ce calcul.</p>
+        <p className="field-hint">Un solde positif est à recevoir, un solde négatif est à rembourser.{household.joint_account && ' Les achats payés par le compte commun n’entrent pas dans ce calcul.'}</p>
         {r.debts.map((x, i) => <div className="debt" key={i}><p><b>{x.from.name}</b> doit <b className="debt-amt">{money(x.cents)}</b> à <b>{x.to.name}</b></p><button className="btn" onClick={() => setSettle(i)}>Rembourser</button></div>)}
         {paid.length > 0 && <ul className="list">{paid.map(s => <li key={s.id} className="line"><span>{name(s.from_member)} a remboursé {name(s.to_member)}, {dayLabel(s.date)}{s.note && ` (${s.note})`}</span><b>{money(toCents(s.amount))}</b>
           <button className="icon-btn" aria-label="Supprimer ce remboursement" onClick={() => store.mutate({ table: 'settlements', type: 'delete', match: { id: s.id } })}><Trash2 size={18} /></button></li>)}</ul>}

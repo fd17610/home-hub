@@ -10,7 +10,7 @@ import { emptyData, type Data, type Expense } from '../src/lib/types';
 const hh = 'h', M = '2026-05-01';
 const base = (a = 3000, b = 2000): Data => ({
   ...emptyData(),
-  households: [{ id: hh, name: 'x', invite_code: '', categories: ['Autres'], aisles: ['Autres'], stores: [] }],
+  households: [{ id: hh, name: 'x', invite_code: '', categories: ['Autres'], aisles: ['Autres'], stores: [], joint_account: true }],
   members: ['a', 'b'].map((id, i) => ({ id, household_id: hh, user_id: null, name: id.toUpperCase(), color: '#000000', left_month: null, created_at: String(i) })),
   incomes: [{ household_id: hh, member_id: 'a', month: M, amount: a }, { household_id: hh, member_id: 'b', month: M, amount: b }],
 });

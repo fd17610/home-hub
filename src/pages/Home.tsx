@@ -10,7 +10,7 @@ import { Dot, Empty, MonthPicker } from '../ui/kit';
 import { ExpenseRow } from './Expenses';
 
 export function Home() {
-  const { state, month, setMonth, go, addExpense } = useApp();
+  const { state, household, month, setMonth, go, addExpense } = useApp();
   const d = state.data;
   const r = useMemo(() => computeMonth(d, month), [d, month]);
   const trend = useMemo(() => Array.from({ length: 6 }, (_, i) => computeMonth(d, addMonths(month, i - 5))), [d, month]);
@@ -30,60 +30,91 @@ export function Home() {
   const recent = [...r.expenses].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)).slice(0, 5);
   const sharing = r.lines.filter(l => l.ratio > 0);
 
+  const splitBar = (
+    <div className="split" role="img" aria-label={sharing.map(l => `${l.member.name} ${percent(l.ratio)}`).join(', ')}>
+      {sharing.map(l => (
+        <div key={l.member.id} style={{ flexGrow: l.ratio, flexBasis: 0 }}>
+          <span className="split-pct">{percent(l.ratio)}</span>
+        </div>
+      ))}
+    </div>
+  );
+  const unsettledLink = unsettled.length > 0 && (
+      <button className="link" onClick={() => go('bilan')}>
+        {unsettled.length === 1 ? `${monthLabel(unsettled[0])} n’est pas soldé` : `${unsettled.length} mois précédents ne sont pas soldés`}<ArrowRight size={16} />
+      </button>
+    );
+
   return (
     <div className="page">
       <header className="page-head"><h1>Accueil</h1><MonthPicker month={month} onChange={setMonth} /></header>
 
-      <section className="joint" aria-labelledby="t-joint">
-        <div className="joint-top">
-          <div>
-            <h2 id="t-joint">Compte commun</h2>
-            <p className="joint-total">{money(r.target)}</p>
-            <p>{r.target ? 'à verser ensemble ce mois-ci' : 'Aucun montant mensuel défini'}</p>
+      {household.joint_account ? <>
+        <section className="joint" aria-labelledby="t-joint">
+          <div className="joint-top">
+            <div>
+              <h2 id="t-joint">Compte commun</h2>
+              <p className="joint-total">{money(r.target)}</p>
+              <p>{r.target ? 'à verser ensemble ce mois-ci' : 'Aucun montant mensuel défini'}</p>
+            </div>
+            <button className="btn on-dark" onClick={() => setBudget(true)} disabled={closed}><Pencil size={16} />{r.target ? 'Montant et revenus' : 'Définir le montant'}</button>
           </div>
-          <button className="btn on-dark" onClick={() => setBudget(true)} disabled={closed}><Pencil size={16} />{r.target ? 'Montant et revenus' : 'Définir le montant'}</button>
-        </div>
-        <div className="split" role="img" aria-label={sharing.map(l => `${l.member.name} ${percent(l.ratio)}`).join(', ')}>
-          {sharing.map(l => (
-            <div key={l.member.id} style={{ flexGrow: l.ratio, flexBasis: 0 }}>
-              <span className="split-pct">{percent(l.ratio)}</span>
+          {splitBar}
+          <ul className="quota">
+            {r.lines.filter(l => l.quota || l.toDeposit).map(l => (
+              <li key={l.member.id}>
+                <div><b>{l.member.name}</b><span>{l.income === null ? 'revenu à saisir' : `${moneyShort(Math.round(l.income * 100))} de revenu`}</span></div>
+                <div className="quota-amt">
+                  <b>{money(l.quota)}</b>
+                  {l.jointPersonal > 0 && <span>+ {money(l.jointPersonal)} d’achats individuels</span>}
+                </div>
+                {l.toDeposit > 0
+                  ? <button className="btn on-dark" onClick={() => setDeposit(l)}>Reste {money(l.toDeposit)}</button>
+                  : <button className="btn on-dark done" onClick={() => setDeposit(l)}><Check size={16} />{l.toDeposit < 0 ? `Versé, ${money(-l.toDeposit)} en plus` : 'Versé'}</button>}
+              </li>
+            ))}
+          </ul>
+          {r.target > 0 && (
+            <p className="joint-foot">Payé depuis ce compte ce mois-ci : <b>{money(r.spentFromJoint)}</b>. {r.target >= r.spentFromJoint ? <>Il reste <b>{money(r.target - r.spentFromJoint)}</b> sur le montant prévu.</> : <>Le montant prévu est dépassé de <b>{money(r.spentFromJoint - r.target)}</b>.</>}</p>
+          )}
+        </section>
+
+        <section className="block">
+          <h2>À se rembourser</h2>
+          {r.debts.length === 0 && <p className="muted">Personne ne doit rien pour {monthLabel(month).toLowerCase()}.</p>}
+          {r.debts.map((x, i) => (
+            <div className="debt" key={i}>
+              <p><Dot m={x.from} /><b>{x.from.name}</b> doit <b className="debt-amt">{money(x.cents)}</b> à <b>{x.to.name}</b></p>
+              <button className="btn" onClick={() => setSettle(i)}>Rembourser</button>
             </div>
           ))}
-        </div>
-        <ul className="quota">
-          {r.lines.filter(l => l.quota || l.toDeposit).map(l => (
-            <li key={l.member.id}>
-              <div><b>{l.member.name}</b><span>{l.income === null ? 'revenu à saisir' : `${moneyShort(Math.round(l.income * 100))} de revenu`}</span></div>
-              <div className="quota-amt">
-                <b>{money(l.quota)}</b>
-                {l.jointPersonal > 0 && <span>+ {money(l.jointPersonal)} d’achats individuels</span>}
-              </div>
-              {l.toDeposit > 0
-                ? <button className="btn on-dark" onClick={() => setDeposit(l)}>Reste {money(l.toDeposit)}</button>
-                : <button className="btn on-dark done" onClick={() => setDeposit(l)}><Check size={16} />{l.toDeposit < 0 ? `Versé, ${money(-l.toDeposit)} en plus` : 'Versé'}</button>}
-            </li>
-          ))}
-        </ul>
-        {r.target > 0 && (
-          <p className="joint-foot">Payé depuis ce compte ce mois-ci : <b>{money(r.spentFromJoint)}</b>. {r.target >= r.spentFromJoint ? <>Il reste <b>{money(r.target - r.spentFromJoint)}</b> sur le montant prévu.</> : <>Le montant prévu est dépassé de <b>{money(r.spentFromJoint - r.target)}</b>.</>}</p>
-        )}
-      </section>
-
-      <section className="block">
-        <h2>À se rembourser</h2>
-        {r.debts.length === 0 && <p className="muted">Personne ne doit rien pour {monthLabel(month).toLowerCase()}.</p>}
-        {r.debts.map((x, i) => (
-          <div className="debt" key={i}>
-            <p><Dot m={x.from} /><b>{x.from.name}</b> doit <b className="debt-amt">{money(x.cents)}</b> à <b>{x.to.name}</b></p>
-            <button className="btn" onClick={() => setSettle(i)}>Rembourser</button>
+          {unsettledLink}
+        </section>
+      </> : (
+        <section className="joint" aria-labelledby="t-debts">
+          <div className="joint-top">
+            <h2 id="t-debts">À se rembourser</h2>
+            <button className="btn on-dark" onClick={() => setBudget(true)} disabled={closed}><Pencil size={16} />Revenus</button>
           </div>
-        ))}
-        {unsettled.length > 0 && (
-          <button className="link" onClick={() => go('bilan')}>
-            {unsettled.length === 1 ? `${monthLabel(unsettled[0])} n’est pas soldé` : `${unsettled.length} mois précédents ne sont pas soldés`}<ArrowRight size={16} />
-          </button>
-        )}
-      </section>
+          {r.debts.length === 0 && <p className="joint-total">Rien ce mois-ci</p>}
+          {r.debts.map((x, i) => (
+            <div className="joint-debt" key={i}>
+              <div><p className="joint-total">{money(x.cents)}</p><p><b>{x.from.name}</b> doit cette somme à <b>{x.to.name}</b></p></div>
+              <button className="btn on-dark" onClick={() => setSettle(i)}>Rembourser</button>
+            </div>
+          ))}
+          {splitBar}
+          <ul className="quota">
+            {r.lines.filter(l => l.ratio > 0).map(l => (
+              <li key={l.member.id}>
+                <div><b>{l.member.name}</b><span>{l.income === null ? 'revenu à saisir' : `${moneyShort(Math.round(l.income * 100))} de revenu`}</span></div>
+                <div className="quota-amt"><b>{money(l.share)}</b><span>sa part du commun</span></div>
+              </li>
+            ))}
+          </ul>
+          {unsettledLink}
+        </section>
+      )}
 
       <div className="cols">
         <section className="block">

@@ -62,6 +62,13 @@ export function Settings() {
           <li key={m.id}><button className="expense" onClick={() => setMember(m)}><span><b><Dot m={m} />{m.name}{m.id === me?.id ? ' (vous)' : ''}</b><small>{m.left_month && m.left_month <= month ? 'Ne participe plus' : m.user_id ? 'Compte relié' : 'Pas encore de compte relié'}</small></span><b className="num">{v === null ? 'Revenu à saisir' : money(toCents(v))}</b></button></li>); })}</ul>
       </section>
 
+      <section className="block"><h2>Compte commun</h2>
+        <label className="check">
+          <input type="checkbox" checked={!!household.joint_account} onChange={e => saveHousehold({ joint_account: e.target.checked })} />
+          <span>Nous avons un compte bancaire commun<small>Affiche le montant que chacun y verse, et permet de payer un achat avec ce compte.</small></span>
+        </label>
+      </section>
+
       {!demo && <section className="block"><h2>Inviter l’autre personne</h2>
         <p>Elle ouvre l’application, crée son compte, puis choisit « Rejoindre un foyer » avec ce code :</p>
         <p className="code">{invite}</p>
@@ -77,13 +84,13 @@ export function Settings() {
       </section>}
 
       {!demo && <section className="block"><h2>Widget</h2>
-        <p>Il affiche votre solde et votre versement restant, avec un accès direct à l’ajout d’un achat, aux courses et aux cartes.</p>
+        <p>Un seul bouton sur l’écran d’accueil. Il ouvre une petite fenêtre : montant, libellé, et c’est ajouté, sans passer par l’application.</p>
         <ol className="steps">
-          <li><a className="link" href={import.meta.env.BASE_URL + 'home-hub-widget.apk'} download>Télécharger le widget Android</a> puis ouvrez le fichier. Android demande une fois d’autoriser l’installation.</li>
+          <li><a className="link" href={import.meta.env.BASE_URL + 'home-hub-widget.apk'} download>Télécharger le widget Android</a> puis ouvrez le fichier. Android demande une fois d’autoriser l’installation. Si vous avez déjà le widget, il se met à jour et garde son code : arrêtez-vous là.</li>
           <li>Créez le code ci-dessous et copiez-le.</li>
           <li>Sur l’écran d’accueil, appui long, Widgets, Home Hub Widget. Collez le code quand il est demandé.</li>
         </ol>
-        <p className="field-hint">Ce code permet seulement de lire ce résumé. Chaque personne crée le sien.</p>
+        <p className="field-hint">Ce code permet d’ajouter des dépenses à votre nom : ne le partagez pas. Chaque personne crée le sien.</p>
         {widget ? <><p className="code small">{widget}</p><div className="actions"><button className="btn primary" onClick={() => copy(widget)}><Copy size={16} />Copier le code</button></div><p className="field-hint">Il ne sera plus affiché ensuite. En créer un nouveau désactive l’ancien.</p></>
           : <button className="btn" onClick={makeWidget}>Créer le code du widget</button>}
       </section>}

@@ -69,8 +69,8 @@ export class SupabaseBackend implements Backend {
     if (op.type === 'delete') {
       res = await this.sb.from(op.table).delete().match(op.match as Row);
     } else if (op.table === 'households') {
-      const { id, name, categories, aisles, stores } = op.rows[0];
-      res = await this.sb.from('households').update({ name, categories, aisles, stores }).eq('id', id);
+      const { id, name, categories, aisles, stores, joint_account } = op.rows[0];
+      res = await this.sb.from('households').update({ name, categories, aisles, stores, joint_account }).eq('id', id);
     } else {
       res = await this.sb.from(op.table).upsert(op.rows as never, { onConflict: (KEYS[op.table] as string[]).join(',') });
     }

@@ -86,7 +86,7 @@ export function ExpenseSheet({ expense, preset, onClose }: { expense?: Expense; 
         <Choice label="Type" value={kind} onChange={setKind} options={[{ value: 'common', label: 'Commune' }, { value: 'personal', label: 'Individuelle' }]} />
         {kind === 'personal' && <Choice label="Pour qui" value={forWho} onChange={setForWho} options={members.map(m => ({ value: m.id, label: m.name, color: m.color }))} />}
         <Choice label="Payée par" value={paidBy} onChange={setPaidBy}
-          options={[...members.map(m => ({ value: m.id, label: m.name, color: m.color })), { value: JOINT, label: 'Compte commun' }]} />
+          options={[...members.map(m => ({ value: m.id, label: m.name, color: m.color })), ...(household.joint_account || paidBy === JOINT ? [{ value: JOINT, label: 'Compte commun' }] : [])]} />
         <Field label="Libellé (facultatif)">
           <input value={description} maxLength={120} list="labels" placeholder="Carrefour, essence, pharmacie" onChange={e => onDescription(e.target.value)} />
           <datalist id="labels">{labels.map(l => <option key={l} value={l} />)}</datalist>

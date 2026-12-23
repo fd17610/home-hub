@@ -20,7 +20,7 @@ export function useAddDraft() {
 }
 
 export function QuickSheet({ kind, onClose, onDetails }: { kind: 'common' | 'personal'; onClose: () => void; onDetails: (p: AddPreset) => void }) {
-  const { state, me } = useApp();
+  const { state, me, household } = useApp();
   const d = state.data;
   const add = useAddDraft();
   const input = useRef<HTMLInputElement>(null);
@@ -34,7 +34,7 @@ export function QuickSheet({ kind, onClose, onDetails }: { kind: 'common' | 'per
   const members = activeMembers(d, monthOf(read?.date ?? today()));
 
   const who = forWho ?? read?.for_member ?? COMMON;
-  const payer = paidBy ?? (read ? read.paid_by ?? JOINT : me?.id ?? JOINT);
+  const payer = paidBy ?? (read ? read.paid_by : me?.id) ?? (household.joint_account ? JOINT : members[0]?.id ?? JOINT);
   const draft: Draft | null = read && {
     ...read, kind: who === COMMON ? 'common' : 'personal', for_member: who === COMMON ? null : who, paid_by: payer === JOINT ? null : payer,
   };
@@ -55,7 +55,7 @@ export function QuickSheet({ kind, onClose, onDetails }: { kind: 'common' | 'per
           <input ref={input} data-autofocus="" aria-label="Achat et montant" className="quick" placeholder="Leclerc 42,50" value={text} maxLength={200}
             autoComplete="off" enterKeyHint="done" aria-invalid={error} onChange={e => { setText(e.target.value); setError(false); }} />
           {error ? <span className="field-error" role="alert">Ajoutez un montant, par exemple « Leclerc 42,50 ».</span>
-            : <span className="field-hint" aria-live="polite">{draft ? `${draft.description || 'Sans libellé'}, ${draft.category.toLowerCase()}, ${draft.date === today() ? 'aujourd’hui' : dayLabel(draft.date)}` : 'Vous pouvez aussi écrire « hier », « pour… » ou « compte commun ».'}</span>}
+            : <span className="field-hint" aria-live="polite">{draft ? `${draft.description || 'Sans libellé'}, ${draft.category.toLowerCase()}, ${draft.date === today() ? 'aujourd’hui' : dayLabel(draft.date)}` : (household.joint_account ? 'Vous pouvez aussi écrire « hier », « pour… » ou « compte commun ».' : 'Vous pouvez aussi écrire « hier » ou « pour… ».')}</span>}
         </div>
         {!text && labels.length > 0 && <div className="chips" role="group" aria-label="Achats fréquents">
           {labels.map(l => <button key={l} type="button" className="chip" onClick={() => { setText(l + ' '); input.current?.focus(); }}>{l}</button>)}
@@ -63,7 +63,7 @@ export function QuickSheet({ kind, onClose, onDetails }: { kind: 'common' | 'per
         <Choice label="Pour qui" value={who} onChange={setForWho}
           options={[{ value: COMMON, label: 'Commune' }, ...members.map(m => ({ value: m.id, label: m.name, color: m.color }))]} />
         <Choice label="Payée par" value={payer} onChange={setPaidBy}
-          options={[...members.map(m => ({ value: m.id, label: m.name, color: m.color })), { value: JOINT, label: 'Compte commun' }]} />
+          options={[...members.map(m => ({ value: m.id, label: m.name, color: m.color })), ...(household.joint_account ? [{ value: JOINT, label: 'Compte commun' }] : [])]} />
       </form>
     </Sheet>
   );

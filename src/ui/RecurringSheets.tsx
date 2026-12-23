@@ -59,7 +59,7 @@ function RecurringSheet({ r, onClose }: { r: Recurring; onClose: () => void }) {
         </div>
         <Field label="Catégorie"><select value={category} onChange={e => setCategory(e.target.value)}>{[...new Set([...household.categories, category])].map(c => <option key={c}>{c}</option>)}</select></Field>
         <Choice label="Pour qui" value={who} onChange={setWho} options={[{ value: COMMON, label: 'Commune' }, ...members.map(m => ({ value: m.id, label: m.name, color: m.color }))]} />
-        <Choice label="Payée par" value={paidBy} onChange={setPaidBy} options={[...members.map(m => ({ value: m.id, label: m.name, color: m.color })), { value: JOINT, label: 'Compte commun' }]} />
+        <Choice label="Payée par" value={paidBy} onChange={setPaidBy} options={[...members.map(m => ({ value: m.id, label: m.name, color: m.color })), ...(household.joint_account || !r.paid_by ? [{ value: JOINT, label: 'Compte commun' }] : [])]} />
       </form>
     </Sheet>
   );

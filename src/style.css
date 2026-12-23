@@ -113,6 +113,8 @@ main > .page.narrow { max-width: 680px; }
 .quota li .btn { grid-column: 1 / -1; }
 .quota span { font-size: .9375rem; }
 .quota-amt { text-align: right; } .quota-amt b { font-size: 1.25rem; }
+.joint-debt { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; margin-top: 8px; }
+.joint .link { color: #fff; margin-top: 8px; }
 .joint-foot { padding-top: 14px; font-size: .9375rem; }
 
 .block { padding: 28px 0 0; }

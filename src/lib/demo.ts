@@ -14,7 +14,7 @@ export function demoData(): Data {
     id: hh, name: 'Foyer de démonstration', invite_code: 'DEMO00000000',
     categories: ['Alimentation', 'Transport', 'Logement', 'Santé', 'Loisirs', 'Vêtements', 'Éducation', 'Épargne', 'Autres'],
     aisles: ['Frais', 'Épicerie', 'Boissons', 'Hygiène', 'Entretien', 'Surgelés', 'Autres'],
-    stores: ['Carrefour', 'Leclerc', 'Pharmacie'],
+    stores: ['Carrefour', 'Leclerc', 'Pharmacie'], joint_account: true,
   }];
   d.members = [
     { id: 'marie', household_id: hh, user_id: 'demo', name: 'Marie', color: '#2a78d6', left_month: null, created_at: at(1) },

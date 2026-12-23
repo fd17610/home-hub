@@ -85,7 +85,7 @@ export function parseQuick(input: string, d: Data, me: Member | null, today: str
   const byName = (s: string): Id | null => members.find(x => fold(x.name.trim()) === s)?.id ?? null;
   const end = '(?![a-z0-9])';
   let paid_by: Id | null = me?.id ?? null, for_member: Id | null = null;
-  if (take(new RegExp(`\\b(?:payee? )?(?:(?:par|avec|sur|depuis) )?(?:le |la )?(?:compte|carte) commune?${end}`))) paid_by = null;
+  if (d.households[0]?.joint_account && take(new RegExp(`\\b(?:payee? )?(?:(?:par|avec|sur|depuis) )?(?:le |la )?(?:compte|carte) commune?${end}`))) paid_by = null;
   else if ((m = take(new RegExp(`\\b(?:payee? )?par (moi|${names})${end}`)))) paid_by = m[1] === 'moi' ? me?.id ?? null : byName(m[1]);
   if ((m = take(new RegExp(`\\bpour (moi|${names})${end}`)))) for_member = m[1] === 'moi' ? me?.id ?? null : byName(m[1]);
   else if (take(/\b(?:perso|personnelle?|individuelle?)\b/)) for_member = me?.id ?? null;

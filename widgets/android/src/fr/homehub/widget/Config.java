@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import android.util.Base64;
 import org.json.JSONObject;
 
-/** Le code créé dans Home Hub > Réglages > Widget : adresses et jeton de lecture seule. */
+/** Le code créé dans Home Hub > Réglages > Widget : adresses et jeton qui permet d'ajouter des dépenses. */
 final class Config {
     final String api, key, token, app;
 

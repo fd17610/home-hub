@@ -4,7 +4,7 @@ import { emptyData, type Expense, type Member } from '../src/lib/types';
 
 const d = emptyData();
 const mem = (id: string, name: string): Member => ({ id, household_id: 'h', user_id: null, name, color: '#000000', left_month: null, created_at: id });
-d.households = [{ id: 'h', name: 'F', invite_code: '', aisles: [], stores: [], categories: ['Alimentation', 'Transport', 'Logement', 'Santé', 'Loisirs', 'Autres'] }];
+d.households = [{ id: 'h', name: 'F', invite_code: '', aisles: [], stores: [], joint_account: true, categories: ['Alimentation', 'Transport', 'Logement', 'Santé', 'Loisirs', 'Autres'] }];
 d.members = [mem('flo', 'Florian'), mem('chl', 'Chloé')];
 const past = (description: string, category: string): Expense => ({ id: description, household_id: 'h', date: '2026-10-01', category, description, amount: 1, kind: 'common', paid_by: 'flo', for_member: null, created_at: '' });
 d.expenses = [past('Numa', 'Alimentation'), past('boat régul', 'Loisirs')];

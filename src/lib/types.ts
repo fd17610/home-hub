@@ -2,7 +2,7 @@ export type Id = string;
 /** Mois au format AAAA-MM-01 */
 export type Month = string;
 
-export interface Household { id: Id; name: string; invite_code: string; categories: string[]; aisles: string[]; stores: string[] }
+export interface Household { id: Id; name: string; invite_code: string; categories: string[]; aisles: string[]; stores: string[]; /** Le foyer utilise un compte bancaire commun */ joint_account: boolean }
 export interface Member { id: Id; household_id: Id; user_id: Id | null; name: string; color: string; left_month: Month | null; created_at: string }
 export interface Income { household_id: Id; member_id: Id; month: Month; amount: number }
 export interface Budget { household_id: Id; month: Month; amount: number }

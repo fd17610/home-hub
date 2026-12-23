@@ -5,7 +5,7 @@ Application web du foyer : compte commun réparti selon les revenus, dépenses, 
 ## Comment les calculs sont faits
 
 - **Part de chacun** : revenu du mois divisé par le total des revenus. Un revenu vaut pour son mois et les suivants, jusqu'à la prochaine modification. Les mois précédents ne changent jamais.
-- **Compte commun** : montant mensuel × part de chacun, plus les achats individuels payés avec ce compte, moins les versements déjà faits.
+- **Compte commun** (facultatif, à activer dans Réglages) : montant mensuel × part de chacun, plus les achats individuels payés avec ce compte, moins les versements déjà faits.
 - **Remboursements** : ce que chacun a payé de sa poche pour le commun, moins sa part, plus ou moins les avances. Les achats payés par le compte commun n'entrent pas dans ce calcul.
 - Tout est calculé en centimes, sans perte d'arrondi.
 
@@ -34,7 +34,7 @@ Ajouter `apps-script/ExportBudget.gs` au projet Apps Script, exécuter `exporter
 
 ## Widget Android
 
-L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
+Un bouton ouvre une petite fenêtre (montant, libellé, pour qui) et ajoute la dépense sans passer par l'application, avec les fonctions `widget_form` et `widget_add_expense`. L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
 
 ## Développement
 
@@ -47,4 +47,4 @@ npm run build
 
 ## Sécurité
 
-Chaque table est protégée par des règles d'accès (RLS) : seules les personnes du foyer lisent et modifient ses données. Le widget utilise un jeton de lecture seule, remplaçable, dont la base ne garde que l'empreinte. Ne jamais mettre la clé `service_role` ou `secret` de Supabase dans ce dépôt.
+Chaque table est protégée par des règles d'accès (RLS) : seules les personnes du foyer lisent et modifient ses données. Le widget utilise un jeton remplaçable, qui permet seulement de lire un résumé, les prénoms et les libellés fréquents, et d'ajouter une dépense au nom de son propriétaire, dont la base ne garde que l'empreinte. Ne jamais mettre la clé `service_role` ou `secret` de Supabase dans ce dépôt.

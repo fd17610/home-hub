@@ -36,13 +36,13 @@ export function BudgetSheet({ month, onClose }: { month: Month; onClose: () => v
   };
 
   return (
-    <Sheet title={`Répartition, ${monthLabel(month).toLowerCase()}`} onClose={onClose} footer={<button form="f-budget" className="btn primary grow">Enregistrer</button>}>
+    <Sheet title={`${household.joint_account ? 'Répartition' : 'Revenus'}, ${monthLabel(month).toLowerCase()}`} onClose={onClose} footer={<button form="f-budget" className="btn primary grow">Enregistrer</button>}>
       <form id="f-budget" className="form" onSubmit={save}>
-        <Field label="Total à verser sur le compte commun" hint={avg ? `Vos dépenses communes récentes : ${money(avg * 100)} par mois en moyenne.` : 'Loyer, courses, factures : tout ce que ce compte doit couvrir.'}>
+        {household.joint_account && <Field label="Total à verser sur le compte commun" hint={avg ? `Vos dépenses communes récentes : ${money(avg * 100)} par mois en moyenne.` : 'Loyer, courses, factures : tout ce que ce compte doit couvrir.'}>
           <input inputMode="decimal" value={target} placeholder="0" onChange={e => setTarget(e.target.value)} />
-        </Field>
+        </Field>}
         {members.map((m, i) => (
-          <Field key={m.id} label={`Revenu ${m.name}`} hint={<><Dot m={m} />{percent(w[i].weight / (total || members.length))} du total, soit {money(parts.get(m.id) ?? 0)} à verser</>}>
+          <Field key={m.id} label={`Revenu ${m.name}`} hint={<><Dot m={m} />{percent(w[i].weight / (total || members.length))} {household.joint_account ? `du total, soit ${money(parts.get(m.id) ?? 0)} à verser` : 'des dépenses communes'}</>}>
             <input inputMode="decimal" value={inc[m.id]} placeholder="0" onChange={e => setInc({ ...inc, [m.id]: e.target.value })} />
           </Field>
         ))}

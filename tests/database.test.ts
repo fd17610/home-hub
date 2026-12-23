@@ -33,6 +33,7 @@ beforeAll(async () => {
     insert into auth.users values ('${A}'), ('${B}'), ('${X}');`);
   await db.exec(readFileSync('supabase/migrations/20261223000000_init.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261223170000_fil.sql', 'utf8').replace(/^create extension.*$/gm, ''));
+  await db.exec(readFileSync('supabase/migrations/20261223190000_widget_ajout.sql', 'utf8'));
   hh = (await as<{ id: string }>(A, `select public.create_household('Nous') id`))[0].id;
   other = (await as<{ id: string }>(X, `select public.create_household('Autres') id`))[0].id;
   ma = (await as<{ id: string }>(A, `insert into members (household_id, user_id, name) values ($1, $2, 'A') returning id`, [hh, A]))[0].id;
@@ -193,5 +194,47 @@ describe('notifications', () => {
     await expect(as(null, 'select push_public_key()')).rejects.toThrow(/permission denied/);
     await as(A, 'select test_push($1)', [hh]);
     expect(await sent()).toMatchObject([{ only: A }]);
+  });
+});
+
+describe('ajout depuis le widget', () => {
+  const add = (t: string, id: string, amount: number, label: string, who: string | null = null) =>
+    as(null, 'select widget_add_expense($1,$2,$3,$4,$5)', [t, id, amount, label, who]);
+  const id = (n: number) => `00000000-0000-4000-9000-00000000000${n}`;
+  it('ajoute au nom du propriétaire du jeton, une seule fois, avec la catégorie habituelle', async () => {
+    await db.exec('delete from expenses; delete from net.sent');
+    await db.query(`insert into expenses (household_id,date,amount,kind,description,category) values ($1,current_date,1,'common','Leclerc','Alimentation')`, [hh]);
+    const t = (await as<{ t: string }>(A, 'select create_widget_token($1) t', [hh]))[0].t;
+    const f = (await as<{ f: { me: string; people: { id: string }[]; labels: string[] } }>(null, 'select widget_form($1) f', [t]))[0].f;
+    expect(f).toMatchObject({ me: ma, labels: ['Leclerc'] });
+    expect(f.people.map(p => p.id)).toEqual([ma, mb]);
+    await add(t, id(1), 42.5, ' leclerc '); await add(t, id(1), 42.5, 'leclerc');
+    await add(t, id(2), 30, 'leclerc drive', mb);
+    await add(t, id(3), 5, '');
+    const rows = await as(A, `select description, category, amount::float a, kind, paid_by, for_member from expenses where id::text like '%-9000-%' order by id`);
+    expect(rows).toEqual([
+      { description: 'Leclerc', category: 'Alimentation', a: 42.5, kind: 'common', paid_by: ma, for_member: null },
+      { description: 'Leclerc drive', category: 'Alimentation', a: 30, kind: 'personal', paid_by: ma, for_member: mb },
+      { description: '', category: 'Autres', a: 5, kind: 'common', paid_by: ma, for_member: null },
+    ]);
+    const sent = (await db.query<{ body: Record<string, string> }>('select body from net.sent')).rows;
+    expect(sent).toHaveLength(3);
+    expect(sent[0].body).toMatchObject({ except: A, title: 'A a ajouté Leclerc' });
+    await expect(add(t, id(4), 0, 'x')).rejects.toThrow(/Montant/);
+    const stranger = (await as<{ id: string }>(X, `insert into members (household_id, user_id, name) values ($1,$2,'X') returning id`, [other, X]))[0].id;
+    await expect(add(t, id(4), 1, 'x', stranger)).rejects.toThrow(/foreign key/);
+    await db.query(`insert into closings (household_id, month) values ($1, date_trunc('month', current_date))`, [hh]);
+    await expect(add(t, id(5), 1, 'x')).rejects.toThrow(/clôturé/);
+    await db.exec('delete from closings');
+  });
+  it('refuse un jeton faux et l’accès aux fonctions internes', async () => {
+    await expect(as(null, `select widget_form('faux')`)).rejects.toThrow(/invalide/);
+    await expect(add('faux', id(6), 1, 'x')).rejects.toThrow(/invalide/);
+    await expect(as(null, `select widget_owner('faux')`)).rejects.toThrow(/permission denied/);
+  });
+  it('le foyer active ou désactive le compte commun', async () => {
+    expect(await as(A, 'select joint_account j from households')).toEqual([{ j: false }]);
+    await as(B, 'update households set joint_account = true');
+    expect(await as(A, 'select joint_account j from households')).toEqual([{ j: true }]);
   });
 });

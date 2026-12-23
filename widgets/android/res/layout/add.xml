@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp">
+        <EditText android:id="@+id/amount" android:layout_width="match_parent" android:layout_height="64dp" android:background="@drawable/button" android:gravity="center" android:hint="0,00 €" android:inputType="numberDecimal" android:maxLength="10" android:imeOptions="actionNext" android:nextFocusForward="@+id/label" android:textColor="@color/ink" android:textColorHint="@color/muted" android:textSize="30sp" android:fontFamily="sans-serif-medium" android:contentDescription="@string/amount" />
+        <EditText android:id="@id/label" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="10dp" android:background="@drawable/button" android:paddingStart="14dp" android:paddingEnd="14dp" android:hint="@string/label" android:inputType="textCapSentences|textAutoCorrect" android:maxLength="120" android:maxLines="1" android:imeOptions="actionDone" android:textColor="@color/ink" android:textColorHint="@color/muted" android:textSize="17sp" />
+        <HorizontalScrollView android:id="@+id/labels_box" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:scrollbars="none">
+            <LinearLayout android:id="@+id/labels" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
+        </HorizontalScrollView>
+        <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:scrollbars="none">
+            <RadioGroup android:id="@+id/who" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" />
+        </HorizontalScrollView>
+        <TextView android:id="@+id/error" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:accessibilityLiveRegion="polite" android:textColor="@color/ink" android:textSize="15sp" android:visibility="gone" />
+        <Button android:id="@+id/save" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="14dp" android:background="@drawable/button_main" android:stateListAnimator="@null" android:text="@string/save" android:textAllCaps="false" android:textColor="@color/on_brand" android:textSize="17sp" android:fontFamily="sans-serif-medium" />
+    </LinearLayout>
+</ScrollView>
