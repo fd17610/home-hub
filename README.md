@@ -16,7 +16,7 @@ Application web du foyer : compte commun réparti selon les revenus, dépenses, 
 3. **GitHub Pages** : dans *Settings > Pages*, choisir *GitHub Actions* comme source. Chaque envoi sur `main` lance les tests puis met l'application en ligne. Le dépôt doit rester public avec un compte GitHub gratuit.
 4. **Supabase > Authentication > URL Configuration** : mettre `https://fd17610.github.io/home-hub/` dans *Site URL* et *Redirect URLs*.
 5. Ouvrir l'adresse sur chaque téléphone, puis menu de Chrome > Ajouter à l'écran d'accueil > Installer.
-6. La première personne crée le foyer. L'autre crée son compte et le rejoint avec le code affiché dans Réglages.
+6. La première personne crée son compte avec l'adresse e-mail utilisée pour Supabase, puis le foyer. Sans service d'envoi d'e-mails ajouté au projet, Supabase n'écrit qu'aux membres de son équipe : pour les autres personnes, créer le compte dans *Authentication > Users > Add user* avec *Auto Confirm User*. Elles se connectent puis rejoignent le foyer avec le code affiché dans Réglages.
 7. Quand tout le monde est inscrit, désactiver *Allow new users to sign up* dans Supabase.
 
 Sans les deux variables, l'application s'ouvre en démonstration avec des données fictives.

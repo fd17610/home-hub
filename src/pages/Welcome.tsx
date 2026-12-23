@@ -12,6 +12,7 @@ const message = (m: string) =>
   : /not confirmed/i.test(m) ? 'Confirmez d’abord votre adresse avec le lien reçu par e-mail.'
   : /already registered/i.test(m) ? 'Cette adresse a déjà un compte. Connectez-vous.'
   : /password/i.test(m) ? 'Mot de passe refusé. Choisissez-en un plus long.'
+  : /not authorized/i.test(m) ? 'Supabase n’envoie pas d’e-mail à cette adresse. La personne qui gère Home Hub doit créer ce compte dans Supabase (voir le README).'
   : /rate limit/i.test(m) ? 'Trop d’essais. Patientez quelques minutes.'
   : /fetch|network/i.test(m) ? 'Pas de connexion. Vérifiez le réseau et réessayez.' : m;
 
