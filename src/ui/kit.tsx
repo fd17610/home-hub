@@ -7,7 +7,8 @@ import type { Member, Month } from '../lib/types';
 export function Sheet({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  // L'attribut autoFocus de React agit avant l'ouverture de la fenêtre : on place donc le curseur ici.
+  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); d.querySelector<HTMLElement>('[data-autofocus]')?.focus(); return () => d.close(); }, []);
   return (
     <dialog ref={ref} className="sheet" aria-labelledby={id}
       onCancel={e => { e.preventDefault(); onClose(); }}

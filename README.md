@@ -9,9 +9,16 @@ Application web du foyer : compte commun réparti selon les revenus, dépenses, 
 - **Remboursements** : ce que chacun a payé de sa poche pour le commun, moins sa part, plus ou moins les avances. Les achats payés par le compte commun n'entrent pas dans ce calcul.
 - Tout est calculé en centimes, sans perte d'arrondi.
 
+## Saisie rapide, fil et dépenses récurrentes
+
+- **Saisie rapide** : `leclerc 42,50`, `resto 30 pour chloé`, `hier essence 60`. La catégorie vient des achats précédents. Règles dans `src/lib/quick.ts`.
+- **Fil** : messages et dépenses du foyer au même endroit. Un texte qui ressemble à une dépense est proposé comme telle.
+- **Dépenses récurrentes** : ajoutées chaque matin par la base (`run_recurring`, tâche pg_cron). Un mois clôturé est passé.
+- **Notifications** : la base appelle la fonction `notifier` à chaque message ou dépense ; à activer sur chaque téléphone.
+
 ## Mise en ligne
 
-1. **Supabase** (fait) : projet « Home Hub » à Paris, créé avec `supabase/migrations/20261223000000_init.sql`.
+1. **Supabase** (fait) : projet « Home Hub » à Paris, créé avec les fichiers de `supabase/migrations`, dans l'ordre. La fonction `supabase/functions/notifier` envoie les notifications ; elle se déploie sans vérification JWT, car elle contrôle elle-même un secret connu de la base seule. Au premier déploiement, l'appeler une fois avec `{"setup": true}` et ce secret pour créer les clés d'envoi.
 2. **Connexion à la base** (fait) : `.env.production` contient l'adresse du projet et la clé *publishable*, publiques par nature.
 3. **GitHub Pages** : dans *Settings > Pages*, choisir *GitHub Actions* comme source. Chaque envoi sur `main` lance les tests puis met l'application en ligne. Le dépôt doit rester public avec un compte GitHub gratuit.
 4. **Supabase > Authentication > URL Configuration** : mettre `https://fd17610.github.io/home-hub/` dans *Site URL* et *Redirect URLs*.

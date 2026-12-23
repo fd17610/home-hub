@@ -35,12 +35,22 @@ export interface Backend {
 /** Erreur définitive (refus de la base) : inutile de réessayer. */
 export class RejectedError extends Error {}
 
+/** Le fil ne garde sur le téléphone que les messages récents. */
+const MAX_MESSAGES = 300;
+
 export class SupabaseBackend implements Backend {
   constructor(private sb: SupabaseClient) {}
 
   async load(household: Id): Promise<Data> {
     const out = emptyData() as unknown as Record<TableName, Row[]>;
     await Promise.all(TABLES.map(async t => {
+      if (t === 'messages') {
+        const { data, error } = await this.sb.from(t).select('*').eq('household_id', household)
+          .order('created_at', { ascending: false }).limit(MAX_MESSAGES);
+        if (error) throw new Error(error.message);
+        out[t] = data as Row[];
+        return;
+      }
       const size = 1000; // plafond de lignes par requête chez Supabase
       for (let from = 0; ; from += size) {
         let q = this.sb.from(t).select('*').eq(t === 'households' ? 'id' : 'household_id', household);

@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Copy, LogOut, Plus, Upload } from 'lucide-react';
+import { Bell, Copy, LogOut, Plus, Upload } from 'lucide-react';
 import { addMonths, incomeOf, monthOf, today, toCents } from '../lib/calc';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from '../lib/env';
 import { money, monthLabel } from '../lib/format';
 import { planImport, type SheetExport } from '../lib/import';
 import type { Member } from '../lib/types';
 import { useApp } from '../ui/app';
+import { usePush } from '../ui/usePush';
 import { MemberSheet } from '../ui/MemberSheet';
 import { Dot, Field } from '../ui/kit';
 
@@ -30,6 +31,7 @@ export function Settings() {
   const [widget, setWidget] = useState<string | null>(null);
   const [code, setCode] = useState<string | null>(null);
   const [appUrl] = useState(() => location.origin + location.pathname);
+  const push = usePush();
   const copy = (s: string) => navigator.clipboard.writeText(s).then(() => toast('Copié'), () => toast('Copie refusée par le navigateur'));
   const saveHousehold = (p: Partial<typeof household>) => { store.mutate({ table: 'households', type: 'upsert', rows: [{ ...household, ...p }] }); toast('Réglages enregistrés'); };
 
@@ -64,6 +66,14 @@ export function Settings() {
         <p>Elle ouvre l’application, crée son compte, puis choisit « Rejoindre un foyer » avec ce code :</p>
         <p className="code">{invite}</p>
         <div className="actions"><button className="btn" onClick={() => copy(code ?? household.invite_code)}><Copy size={16} />Copier le code</button><button className="btn" onClick={renew}>Changer le code</button></div>
+      </section>}
+
+      {!demo && <section className="block"><h2>Notifications</h2>
+        {push.status === 'unsupported' ? <p>Ce navigateur ne les propose pas. Sur Android, ouvrez Home Hub dans Chrome.</p>
+          : push.status === 'denied' ? <p>Elles sont bloquées pour Home Hub. Autorisez-les dans les réglages du téléphone : Applications, Home Hub ou Chrome, Notifications.</p>
+          : <p>Ce téléphone vous prévient quand l’autre personne écrit dans le fil ou ajoute une dépense.</p>}
+        {push.status === 'on' ? <div className="actions"><button className="btn" onClick={push.test}><Bell size={16} />Envoyer un essai</button><button className="btn" disabled={push.busy} onClick={push.disable}>Désactiver</button></div>
+          : push.status === 'off' && <button className="btn primary" disabled={push.busy} onClick={push.enable}><Bell size={16} />Activer sur ce téléphone</button>}
       </section>}
 
       {!demo && <section className="block"><h2>Widget</h2>

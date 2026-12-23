@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Repeat, Search } from 'lucide-react';
 import { monthOf, toCents } from '../lib/calc';
 import { dayLabel, money } from '../lib/format';
 import type { Expense } from '../lib/types';
 import { useApp } from '../ui/app';
 import { ExpenseSheet } from '../ui/ExpenseSheet';
+import { RecurringList } from '../ui/RecurringSheets';
 import { Empty, MonthPicker } from '../ui/kit';
 
 export function ExpenseRow({ e, onClick, showDate }: { e: Expense; onClick: () => void; showDate?: boolean }) {
@@ -29,6 +30,7 @@ export function Expenses() {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [edit, setEdit] = useState<Expense | null>(null);
+  const [monthly, setMonthly] = useState(false);
   const rows = useMemo(() => {
     const k = q.trim().toLowerCase();
     // Une recherche porte sur tous les mois ; sans recherche, on reste sur le mois affiché.
@@ -43,6 +45,7 @@ export function Expenses() {
     <div className="page">
       <header className="page-head"><h1>Dépenses</h1><MonthPicker month={month} onChange={setMonth} /></header>
       <label className="search"><Search size={18} /><span className="sr">Rechercher</span><input type="search" placeholder="Rechercher dans tous les mois" value={q} onChange={e => setQ(e.target.value)} /></label>
+      <button className="link" onClick={() => setMonthly(true)}><Repeat size={16} />Dépenses récurrentes{d.recurring.length ? ` (${d.recurring.length})` : ''}</button>
       <div className="chips" role="group" aria-label="Filtrer">
         {[{ v: 'all', l: 'Toutes' }, { v: 'common', l: 'Communes' }, ...d.members.map(m => ({ v: m.id, l: m.name }))].map(f => (
           <button key={f.v} className={'chip' + (filter === f.v ? ' on' : '')} aria-pressed={filter === f.v} onClick={() => setFilter(f.v)}>{f.l}</button>
@@ -54,6 +57,7 @@ export function Expenses() {
           <ul className="list">{es.map(e => <ExpenseRow key={e.id} e={e} onClick={() => setEdit(e)} />)}</ul></section>
       ))}
       {!rows.length && <Empty title={q ? 'Aucune dépense ne correspond' : 'Aucune dépense ce mois-ci'}>{!q && <button className="btn primary" onClick={() => addExpense()}>Ajouter une dépense</button>}</Empty>}
+      {monthly && <RecurringList onClose={() => setMonthly(false)} />}
       {edit && <ExpenseSheet expense={edit} onClose={() => setEdit(null)} />}
     </div>
   );

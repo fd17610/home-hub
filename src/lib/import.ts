@@ -63,7 +63,7 @@ export async function planImport(x: SheetExport, d: Data, current: Month): Promi
     expenses.push({
       id: await id('t:' + t.id), household_id: hh.id, date: t.date, category: t.categorie || 'Autres', description: t.description,
       amount: Math.round(t.montant * 100) / 100, kind: common ? 'common' : 'personal',
-      paid_by: paid, for_member: common ? null : target!, created_at: now,
+      paid_by: paid, for_member: common ? null : target!, created_at: t.date + 'T12:00:00Z',
     });
   }
 

@@ -13,6 +13,13 @@ export const monthLabel = (m: Month) => {
 export const monthShort = (m: Month) => local(m).toLocaleDateString('fr-FR', { month: 'short' }).replace('.', '');
 export const dayLabel = (d: string) => local(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
+/** Échéance d'une dépense récurrente ; le 31 devient le dernier jour des mois plus courts. */
+export const dueDate = (m: Month, day: number) => {
+  const [y, mo] = m.split('-').map(Number);
+  return m.slice(0, 8) + String(Math.min(day, new Date(y, mo, 0).getDate())).padStart(2, '0');
+};
+export const dueLabel = (m: Month, day: number) => local(dueDate(m, day)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+
 /** Accepte « 12,50 », « 12.50 », « 1 200 € ». Renvoie null si ce n'est pas un montant. */
 export function parseAmount(s: string): number | null {
   const t = s.replace(/[\s\u00a0\u202f€]/g, '').replace(',', '.');

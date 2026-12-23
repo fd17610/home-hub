@@ -25,9 +25,14 @@ beforeAll(async () => {
     grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant execute on functions to anon, authenticated;
+    alter default privileges in schema public grant all on tables to service_role;
     create publication supabase_realtime;
+    create schema net; create schema cron; create table net.sent (url text, body jsonb, headers jsonb);
+    create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language sql as $$ insert into net.sent values ($1, $2, $3); select 1::bigint $$;
+    create function cron.schedule(text, text, text) returns bigint language sql as $$ select 1::bigint $$;
     insert into auth.users values ('${A}'), ('${B}'), ('${X}');`);
   await db.exec(readFileSync('supabase/migrations/20261223000000_init.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261223170000_fil.sql', 'utf8').replace(/^create extension.*$/gm, ''));
   hh = (await as<{ id: string }>(A, `select public.create_household('Nous') id`))[0].id;
   other = (await as<{ id: string }>(X, `select public.create_household('Autres') id`))[0].id;
   ma = (await as<{ id: string }>(A, `insert into members (household_id, user_id, name) values ($1, $2, 'A') returning id`, [hh, A]))[0].id;
@@ -55,7 +60,7 @@ describe('accès', () => {
     await expect(as(X, `insert into expenses (household_id, date, amount, kind, paid_by) values ($1, now(), 5, 'common', $2)`, [other, ma])).rejects.toThrow(/foreign key/);
   });
   it('sans connexion, tout est fermé', async () => {
-    for (const t of [...TABLES, 'household_users', 'widget_tokens']) await expect(as(null, `select * from ${t}`), t).rejects.toThrow(/permission denied/);
+    for (const t of [...TABLES, 'household_users', 'widget_tokens', 'push_subscriptions', 'push_config']) await expect(as(null, `select * from ${t}`), t).rejects.toThrow(/permission denied/);
     await expect(as(null, `select create_household('x')`)).rejects.toThrow(/permission denied/);
     await expect(as(null, `select split_by_income('${hh}', '${M}', 100)`)).rejects.toThrow(/permission denied/);
   });
@@ -114,5 +119,79 @@ describe('clôture', () => {
     await as(A, `insert into settlements (household_id,from_member,to_member,month,date,amount) values ($1,$2,$3,'2025-03-01','2025-04-02',5)`, [hh, ma, mb]);
     await as(A, `delete from closings where month = '2025-03-01'`);
     await as(A, `delete from expenses where date = '2025-03-03'`);
+  });
+});
+
+describe('fil', () => {
+  it('chacun écrit en son nom, le foyer lit, les autres non', async () => {
+    const add = (uid: string, author: string, h = hh) => as<{ id: string }>(uid, `insert into messages (household_id, author, body) values ($1,$2,'Coucou') returning id`, [h, author]);
+    const [m] = await add(A, ma);
+    await expect(add(A, mb)).rejects.toThrow(/row-level security/);
+    await expect(add(X, ma)).rejects.toThrow(/row-level security/);
+    expect(await as(B, 'select * from messages')).toHaveLength(1);
+    expect(await as(X, 'select * from messages')).toHaveLength(0);
+    expect(await as(B, 'delete from messages where id = $1 returning id', [m.id])).toHaveLength(0);
+    expect(await as(B, `update messages set body = 'x' where id = $1 returning id`, [m.id])).toHaveLength(0);
+    expect(await as(A, 'delete from messages where id = $1 returning id', [m.id])).toHaveLength(1);
+  });
+  it('supprimer une dépense garde les réponses', async () => {
+    const [e] = await as<{ id: string }>(A, `insert into expenses (household_id,date,amount,kind) values ($1,$2,9,'common') returning id`, [hh, M]);
+    await as(A, `insert into messages (household_id, author, body, expense_id) values ($1,$2,'?',$3)`, [hh, ma, e.id]);
+    await as(A, 'delete from expenses where id = $1', [e.id]);
+    expect(await as(A, 'select expense_id, household_id from messages')).toEqual([{ expense_id: null, household_id: hh }]);
+  });
+});
+
+describe('dépenses récurrentes', () => {
+  it('rattrape les mois passés une seule fois, sans toucher aux mois clôturés', async () => {
+    await db.exec('delete from expenses');
+    await as(A, `insert into closings (household_id, month) values ($1, '2025-03-01')`, [hh]);
+    await as(A, `insert into recurring (household_id,description,amount,kind,paid_by,day,next_month) values ($1,'Loyer',1000,'common',$2,31,'2025-01-01')`, [hh, ma]);
+    const run = async (d: string) => (await db.query<{ n: number }>('select run_recurring($1::date) n', [d])).rows[0].n;
+    const dates = async () => (await as<{ d: string }>(A, 'select date::text d from expenses order by 1')).map(r => r.d);
+    expect(await run('2025-01-30')).toBe(0);
+    expect(await run('2025-02-28')).toBe(2);
+    expect(await run('2025-02-28')).toBe(0);
+    expect(await run('2025-04-30')).toBe(1);
+    expect(await dates()).toEqual(['2025-01-31', '2025-02-28', '2025-04-30']);
+    expect(await as(X, 'select * from recurring')).toHaveLength(0);
+    await expect(as(A, 'select run_recurring()')).rejects.toThrow(/permission denied/);
+    await as(A, `delete from closings where month = '2025-03-01'`);
+  });
+});
+
+describe('notifications', () => {
+  const key = 'B'.repeat(87), auth = 'a'.repeat(22), url = 'https://fcm.googleapis.com/fcm/send/1';
+  const sent = async () => { const r = (await db.query<{ body: Record<string, string> }>('select body from net.sent')).rows; await db.exec('delete from net.sent'); return r.map(x => x.body); };
+  const sub = (uid: string, h: string, u = url) => as(uid, 'select subscribe_push($1,$2,$3,$4)', [h, u, key, auth]);
+  it('rien ne part tant que les clés ne sont pas créées', async () => {
+    expect(await sent()).toEqual([]);
+    await db.exec(`update push_config set public_key = 'pub'`);
+  });
+  it('prévient l’autre personne d’un message ou d’une dépense, pas d’un import ni d’une récurrence', async () => {
+    await as(A, `insert into messages (household_id, author, body) values ($1,$2,'Du pain ?')`, [hh, ma]);
+    await as(B, `insert into expenses (household_id,date,amount,kind,description) values ($1,$2,42.5,'common','Leclerc')`, [hh, M]);
+    const [m, e, ...rest] = await sent();
+    expect(rest).toEqual([]);
+    expect(m).toMatchObject({ household: hh, except: A, body: 'Du pain ?' });
+    expect(e).toMatchObject({ household: hh, except: B, title: 'B a ajouté Leclerc', body: '42,50 €, dépense commune' });
+    await as(A, `insert into expenses (household_id,date,amount,kind) values ($1,$2,1,'common'),($1,$2,2,'common')`, [hh, M]);
+    await as(A, `update expenses set amount = 3 where amount = 2`);
+    await db.query(`insert into expenses (household_id,date,amount,kind) values ($1,$2,1,'common')`, [hh, M]);
+    expect(await sent()).toEqual([]);
+  });
+  it('abonnement réservé au foyer, réglages secrets', async () => {
+    await expect(sub(X, hh)).rejects.toThrow(/refusé/);
+    await expect(as(X, 'select test_push($1)', [hh])).rejects.toThrow(/refusé/);
+    await expect(sub(A, hh, 'https://exemple.fr/x')).rejects.toThrow(/check constraint/);
+    await sub(A, hh); await sub(B, hh);
+    expect(await as(A, 'select * from push_subscriptions')).toHaveLength(0);
+    expect(await as(B, 'select * from push_subscriptions')).toHaveLength(1);
+    await expect(as(A, 'select * from push_config')).rejects.toThrow(/permission denied/);
+    await expect(as(A, `select send_push('{}')`)).rejects.toThrow(/permission denied/);
+    expect(await as(A, 'select push_public_key() k')).toEqual([{ k: 'pub' }]);
+    await expect(as(null, 'select push_public_key()')).rejects.toThrow(/permission denied/);
+    await as(A, 'select test_push($1)', [hh]);
+    expect(await sent()).toMatchObject([{ only: A }]);
   });
 });

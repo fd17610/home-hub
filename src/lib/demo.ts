@@ -33,7 +33,7 @@ export function demoData(): Data {
     if (m === m0 && dd > day) dd = Math.max(1, day);
     const e: Expense = {
       id: 'e' + ++n, household_id: hh, date: m.slice(0, 8) + String(dd).padStart(2, '0'), category, description, amount,
-      kind: for_member ? 'personal' : 'common', paid_by, for_member, created_at: at(n % 60),
+      kind: for_member ? 'personal' : 'common', paid_by, for_member, created_at: `${m.slice(0, 8)}${String(dd).padStart(2, '0')}T12:00:${String(n % 60).padStart(2, '0')}Z`,
     };
     d.expenses.push(e);
   };
@@ -67,6 +67,14 @@ export function demoData(): Data {
     { id: 'c2', household_id: hh, store: 'E.Leclerc', number: '2990000123457', format: 'CODE128', color: '#0b6cb0', holder: 'julien', created_at: at(2) },
     { id: 'c3', household_id: hh, store: 'Decathlon', number: '2094000567890', format: 'CODE128', color: '#3643ba', holder: null, created_at: at(3) },
   ];
+  const last = (s: string) => d.expenses.filter(e => e.description === s).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const ago = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+  const msg = (id: string, author: string, body: string, min: number, expense_id: string | null = null) =>
+    d.messages.push({ id, household_id: hh, author, body, expense_id, created_at: ago(min) });
+  msg('m1', 'julien', 'C’était pour les invités ?', 190, last('Leclerc')?.id);
+  msg('m2', 'marie', 'Oui, et j’ai pris de quoi faire samedi', 184);
+  msg('m3', 'julien', 'Il manque du lait et des œufs', 42);
+  d.recurring = [{ id: 'r1', household_id: hh, description: 'Loyer', category: 'Logement', amount: 1120, kind: 'common', paid_by: null, for_member: null, day: 3, next_month: addMonths(m0, 1), created_at: at(1) }];
   return d;
 }
 

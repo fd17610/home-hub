@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => (mode === 'demo' ? {
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
     includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-    workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], ignoreURLParametersMatching: [/^action$/], navigateFallbackDenylist: [/\.apk$/] },
+    workbox: { importScripts: ['notifications.js'], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['notifications.js'], ignoreURLParametersMatching: [/^action$/], navigateFallbackDenylist: [/\.apk$/] },
     manifest: {
       id: BASE, name: 'Home Hub', short_name: 'Home Hub', lang: 'fr', start_url: BASE, scope: BASE, display: 'standalone',
       background_color: '#ffffff', theme_color: '#12403a',
@@ -32,6 +32,7 @@ export default defineConfig(({ mode }) => (mode === 'demo' ? {
       ],
       shortcuts: [
         { name: 'Achat commun', url: BASE + '?action=commun', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
+        { name: 'Écrire dans le fil', url: BASE + '#fil', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
         { name: 'Achat individuel', url: BASE + '?action=individuel', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
         { name: 'Liste de courses', url: BASE + '#courses', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
         { name: 'Cartes de fidélité', url: BASE + '#cartes', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
