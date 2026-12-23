@@ -1,5 +1,7 @@
 package fr.homehub.widget;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,11 +17,13 @@ final class Api {
         RefusedException(String message, boolean badCode) { super(message); this.badCode = badCode; }
     }
 
-    static String call(Config conf, String function, JSONObject args) throws Exception {
+    static String call(Context c, Config conf, String function, JSONObject args) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(conf.api + "/rest/v1/rpc/" + function).openConnection();
         try {
             h.setConnectTimeout(8000); h.setReadTimeout(8000);
             h.setRequestMethod("POST"); h.setDoOutput(true);
+            // Version et état technique du widget, sans donnée personnelle, pour comprendre une panne à distance.
+            h.setRequestProperty("User-Agent", "HomeHubWidget/5 (" + state(c) + ")");
             h.setRequestProperty("apikey", conf.key);
             h.setRequestProperty("Content-Type", "application/json");
             h.getOutputStream().write(args.put("p_token", conf.token).toString().getBytes("UTF-8"));
@@ -32,6 +36,13 @@ final class Api {
         } finally {
             h.disconnect();
         }
+    }
+
+    /** « widget=trouvés/retenus/résultat push=état ». */
+    private static String state(Context c) {
+        SharedPreferences p = Config.prefs(c);
+        String s = "widget=" + p.getString("draw", "-") + " push=" + p.getString("push_state", "-");
+        return s.replaceAll("[^A-Za-z0-9=/_:. -]", "");
     }
 
     private static String read(InputStream in) throws IOException {

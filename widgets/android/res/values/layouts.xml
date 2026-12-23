@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Le même dessin sous un autre nom : en alternant les deux, l'écran d'accueil refait le widget au lieu de garder l'ancien. -->
+    <item name="widget_bis" type="layout">@layout/widget</item>
+</resources>

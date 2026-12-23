@@ -60,7 +60,7 @@ public class ChatActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putString("id", id); }
     @Override protected void onStart() { super.onStart(); if (conf != null) { visible = true; refresh(); } }
-    @Override protected void onStop() { super.onStop(); visible = false; clock.removeCallbacks(tick); }
+    @Override protected void onStop() { super.onStop(); visible = false; clock.removeCallbacks(tick); if (conf != null) HubWidget.drawSoon(getApplicationContext()); }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
@@ -148,7 +148,7 @@ public class ChatActivity extends Activity {
         new Thread(new Runnable() {
             @Override public void run() {
                 Exception failed = null;
-                try { Api.call(conf, "widget_send_message", args); } catch (Exception e) { failed = e; }
+                try { Api.call(getApplicationContext(), conf, "widget_send_message", args); } catch (Exception e) { failed = e; }
                 final Exception why = failed;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {

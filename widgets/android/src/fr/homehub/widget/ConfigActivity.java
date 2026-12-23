@@ -2,14 +2,21 @@ package fr.homehub.widget;
 
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Un seul écran : coller le code du widget. */
 public class ConfigActivity extends Activity {
@@ -46,17 +53,46 @@ public class ConfigActivity extends Activity {
                     info.setText("Ce code est illisible. Copie-le en entier depuis Réglages > Widget.");
                     return;
                 }
-                Config.prefs(ConfigActivity.this).edit().clear().putString("code", code).apply();
+                // Tout repart de zéro, sauf la liste des widgets posés.
+                Set<String> ids = new HashSet<>(Config.prefs(ConfigActivity.this).getStringSet("ids", new HashSet<String>()));
+                Config.prefs(ConfigActivity.this).edit().clear().putString("code", code).putStringSet("ids", ids).apply();
                 if (!placing) info.setText("Code enregistré. Ajoute maintenant le widget : appui long sur l’écran d’accueil, Widgets, Home Hub Widget.");
                 field.setText("");
                 done(placing);
             }
         });
         box.addView(info); box.addView(field); box.addView(save);
-        setContentView(box);
+        // Beaucoup de téléphones (Xiaomi surtout) bloquent les mises à jour tant que ce réglage n'est pas activé.
+        TextView back = new TextView(this);
+        back.setTextSize(16);
+        back.setPadding(0, pad, 0, 0);
+        back.setText("Pour que les messages arrivent quand le téléphone est en veille, active « Démarrage automatique » pour Home Hub Widget, et choisis « Aucune restriction » pour la batterie.");
+        Button auto = new Button(this);
+        auto.setText("Ouvrir les réglages de démarrage");
+        auto.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { openBackgroundSettings(); } });
+        Button details = new Button(this);
+        details.setText("Ouvrir les réglages de batterie");
+        details.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { openDetails(); } });
+        box.addView(back); box.addView(auto); box.addView(details);
+        ScrollView page = new ScrollView(this);
+        page.addView(box);
+        page.setFitsSystemWindows(true);
+        setContentView(page);
+    }
+
+    private void openDetails() {
+        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getPackageName(), null)));
+    }
+
+    /** Écran « Démarrage automatique » de Xiaomi, sinon la fiche de l'application. */
+    private void openBackgroundSettings() {
+        try {
+            startActivity(new Intent().setComponent(new ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")));
+        } catch (ActivityNotFoundException | SecurityException e) { openDetails(); }
     }
 
     private void done(boolean placing) {
+        if (placing) HubWidget.remember(this, new int[] { widgetId }, true);
         HubWidget.draw(this);
         final Config conf = Config.load(this);
         final android.content.Context app = getApplicationContext();

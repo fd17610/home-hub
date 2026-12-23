@@ -65,6 +65,8 @@ public class AddActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); out.putString("id", id); }
 
+    @Override protected void onStop() { super.onStop(); if (conf != null) HubWidget.drawSoon(getApplicationContext()); }
+
     /** Montant tapé, ou null s'il n'est pas lisible. */
     static BigDecimal parse(String s) {
         try {
@@ -161,7 +163,7 @@ public class AddActivity extends Activity {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    Api.call(conf, "widget_add_expense", args);
+                    Api.call(getApplicationContext(), conf, "widget_add_expense", args);
                     runOnUiThread(new Runnable() {
                         @Override public void run() {
                             String sum = NumberFormat.getCurrencyInstance(Locale.FRANCE).format(value);

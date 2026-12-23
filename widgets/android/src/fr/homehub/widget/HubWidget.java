@@ -8,20 +8,48 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.RemoteViews;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Derniers échanges, champ pour écrire et bouton pour ajouter un paiement. S'adapte à la taille choisie. */
 public class HubWidget extends AppWidgetProvider {
     /** Redessine tous les widgets posés avec les dernières données connues. */
     static void draw(Context c) {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
-        for (int id : m.getAppWidgetIds(new ComponentName(c, HubWidget.class))) draw(c, m, id);
+        int[] listed = m.getAppWidgetIds(new ComponentName(c, HubWidget.class));
+        // Certains téléphones ne donnent pas la liste hors d'une mise à jour : on garde aussi les numéros déjà vus.
+        Set<String> ids = new HashSet<>(Config.prefs(c).getStringSet("ids", new HashSet<String>()));
+        int known = ids.size();
+        for (int id : listed) ids.add(String.valueOf(id));
+        String state = "ok";
+        for (String id : ids) {
+            try { draw(c, m, Integer.parseInt(id)); } catch (RuntimeException e) { state = e.getClass().getSimpleName(); }
+        }
+        Config.prefs(c).edit().putString("draw", listed.length + "/" + known + "/" + state).apply();
     }
 
+    static void remember(Context c, int[] ids, boolean keep) {
+        Set<String> all = new HashSet<>(Config.prefs(c).getStringSet("ids", new HashSet<String>()));
+        for (int id : ids) if (keep) all.add(String.valueOf(id)); else all.remove(String.valueOf(id));
+        Config.prefs(c).edit().putStringSet("ids", all).apply();
+    }
+
+    /** Une fenêtre du widget se ferme : l'écran d'accueil revient, on lui redonne l'affichage à jour. */
+    static void drawSoon(final Context c) {
+        Handler h = new Handler(Looper.getMainLooper());
+        for (int wait : new int[] { 0, 700, 2500 }) h.postDelayed(new Runnable() { @Override public void run() { draw(c); } }, wait);
+    }
+
+    @Override public void onDeleted(Context c, int[] ids) { remember(c, ids, false); }
+
     @Override public void onUpdate(final Context c, AppWidgetManager m, int[] ids) {
-        for (int id : ids) draw(c, m, id);
+        remember(c, ids, true);
+        draw(c);
         final Config conf = Config.load(c);
         if (conf == null) return;
         RefreshJob.schedule(c);
@@ -36,18 +64,21 @@ public class HubWidget extends AppWidgetProvider {
 
     @Override public void onDisabled(Context c) { RefreshJob.cancel(c); }
 
-    @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) { draw(c, m, id); }
+    @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) { remember(c, new int[] { id }, true); draw(c); }
 
     private static void draw(Context c, AppWidgetManager m, int id) {
         Bundle o = m.getAppWidgetOptions(id);
         // En mode portrait, Android donne la largeur dans MIN et la hauteur dans MAX.
         int w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0), h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        m.updateAppWidget(id, views(c, w > 0 ? w : 320, h > 0 ? h : 150));
+        String turn = "bis" + id;
+        boolean bis = !Config.prefs(c).getBoolean(turn, false);
+        Config.prefs(c).edit().putBoolean(turn, bis).apply();
+        m.updateAppWidget(id, views(c, w > 0 ? w : 320, h > 0 ? h : 150, bis));
     }
 
-    static RemoteViews views(Context c, int width, int height) {
+    static RemoteViews views(Context c, int width, int height, boolean bis) {
         boolean ready = Config.load(c) != null;
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget);
+        RemoteViews v = new RemoteViews(c.getPackageName(), bis ? R.layout.widget_bis : R.layout.widget);
         // Hauteur restante au-dessus des boutons, par lignes de 46 dp.
         int rows = (height - 72) / 46;
         List<Feed.Entry> feed = Feed.read(ready ? Config.prefs(c).getString("form", null) : null);

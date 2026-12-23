@@ -1,8 +1,6 @@
 package fr.homehub.widget;
 
 import android.app.PendingIntent;
-import android.appwidget.AppWidgetManager;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -19,13 +17,11 @@ final class Push {
     /** À chaque réponse de la base : s'inscrit si besoin, et renouvelle l'adresse une fois par jour. */
     static void ensure(Context c, Config conf, String key) {
         if (key == null || key.isEmpty() || key.equals("null")) return;
-        AppWidgetManager m = AppWidgetManager.getInstance(c);
-        if (m.getAppWidgetIds(new ComponentName(c, HubWidget.class)).length == 0) return;
         SharedPreferences p = Config.prefs(c);
         long now = System.currentTimeMillis();
         boolean done = key.equals(p.getString("push_key", null)) && now - p.getLong("push_at", 0) < DAY;
         if (done || now - p.getLong("push_try", 0) < 10 * MINUTE) return;
-        p.edit().putLong("push_try", now).putString("push_wanted", key).apply();
+        p.edit().putLong("push_try", now).putString("push_wanted", key).putString("push_state", "asked").apply();
         c.sendBroadcast(new Intent("com.google.iid.TOKEN_REQUEST").setPackage("com.google.android.gms")
             .putExtra("scope", "GCM").putExtra("sender", key)
             .putExtra("subscription", key).putExtra("X-subscription", key)
@@ -39,9 +35,9 @@ final class Push {
     }
 
     static void subscribe(Context c, Config conf, String token) throws Exception {
-        Api.call(conf, "widget_subscribe", new JSONObject().put("p_endpoint", "https://fcm.googleapis.com/fcm/send/" + token));
+        Api.call(c, conf, "widget_subscribe", new JSONObject().put("p_endpoint", "https://fcm.googleapis.com/fcm/send/" + token));
         SharedPreferences p = Config.prefs(c);
-        p.edit().putString("push_key", p.getString("push_wanted", null)).putLong("push_at", System.currentTimeMillis()).apply();
+        p.edit().putString("push_key", p.getString("push_wanted", null)).putLong("push_at", System.currentTimeMillis()).putString("push_state", "ok").apply();
     }
 
     static boolean active(Context c) { return Config.prefs(c).getString("push_key", null) != null; }
