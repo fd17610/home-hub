@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Home Hub Widget</string>
-    <string name="widget_description">Ajouter un paiement en quelques secondes</string>
+    <string name="widget_description">Vos derniers échanges, un message ou un paiement en quelques secondes</string>
     <string name="add">Ajouter un paiement</string>
     <string name="amount">Montant</string>
     <string name="label">Libellé, par exemple Leclerc</string>
     <string name="common">Commun</string>
     <string name="save">Ajouter</string>
+    <string name="chat">Fil</string>
+    <string name="write">Écrire un message</string>
+    <string name="message">Message</string>
+    <string name="pay">Paiement</string>
+    <string name="send">Envoyer</string>
+    <string name="open">Ouvrir Home Hub</string>
+    <string name="empty">Vos messages et vos paiements s’afficheront ici</string>
 </resources>

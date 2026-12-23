@@ -34,6 +34,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/20261223000000_init.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261223170000_fil.sql', 'utf8').replace(/^create extension.*$/gm, ''));
   await db.exec(readFileSync('supabase/migrations/20261223190000_widget_ajout.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261223200000_widget_fil.sql', 'utf8'));
   hh = (await as<{ id: string }>(A, `select public.create_household('Nous') id`))[0].id;
   other = (await as<{ id: string }>(X, `select public.create_household('Autres') id`))[0].id;
   ma = (await as<{ id: string }>(A, `insert into members (household_id, user_id, name) values ($1, $2, 'A') returning id`, [hh, A]))[0].id;
@@ -226,6 +227,24 @@ describe('ajout depuis le widget', () => {
     await db.query(`insert into closings (household_id, month) values ($1, date_trunc('month', current_date))`, [hh]);
     await expect(add(t, id(5), 1, 'x')).rejects.toThrow(/clôturé/);
     await db.exec('delete from closings');
+  });
+  it('envoie un message au nom du propriétaire et montre le fil du foyer', async () => {
+    await db.exec('delete from messages; delete from net.sent');
+    const t = (await as<{ t: string }>(A, 'select create_widget_token($1) t', [hh]))[0].t;
+    const send = (tok: string, body: string) => as(null, 'select widget_send_message($1,$2,$3)', [tok, id(7), body]);
+    await send(t, ' Du pain ? '); await send(t, 'Du pain ?');
+    expect(await as(B, 'select author, body from messages')).toEqual([{ author: ma, body: 'Du pain ?' }]);
+    const sent = (await db.query<{ body: Record<string, string> }>('select body from net.sent')).rows;
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body).toMatchObject({ except: A, title: 'A', body: 'Du pain ?' });
+    await as(X, `insert into messages (household_id, author, body) select household_id, id, 'secret' from members where user_id = $1`, [X]);
+    const feed = (await as<{ f: { feed: { text: string; amount: number | null; by: string; at: number }[] } }>(null, 'select widget_form($1) f', [t]))[0].f.feed;
+    expect(feed.at(-1)).toMatchObject({ text: 'Du pain ?', amount: null, by: ma });
+    expect(feed.filter(e => e.amount).length).toBe(4);
+    expect(feed.map(e => e.text)).not.toContain('secret');
+    expect(feed.map(e => e.at)).toEqual(feed.map(e => e.at).toSorted((a, b) => a - b));
+    await expect(send(t, '  ')).rejects.toThrow(/vide/);
+    await expect(send('faux', 'x')).rejects.toThrow(/invalide/);
   });
   it('refuse un jeton faux et l’accès aux fonctions internes', async () => {
     await expect(as(null, `select widget_form('faux')`)).rejects.toThrow(/invalide/);

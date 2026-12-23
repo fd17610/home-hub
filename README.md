@@ -34,7 +34,7 @@ Ajouter `apps-script/ExportBudget.gs` au projet Apps Script, exécuter `exporter
 
 ## Widget Android
 
-Un bouton ouvre une petite fenêtre (montant, libellé, pour qui) et ajoute la dépense sans passer par l'application, avec les fonctions `widget_form` et `widget_add_expense`. L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
+Il montre les derniers échanges et ouvre deux petites fenêtres : ajouter un paiement, écrire dans le fil. Il utilise les fonctions `widget_form`, `widget_add_expense` et `widget_send_message`. L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
 
 ## Développement
 
@@ -47,4 +47,4 @@ npm run build
 
 ## Sécurité
 
-Chaque table est protégée par des règles d'accès (RLS) : seules les personnes du foyer lisent et modifient ses données. Le widget utilise un jeton remplaçable, qui permet seulement de lire un résumé, les prénoms et les libellés fréquents, et d'ajouter une dépense au nom de son propriétaire, dont la base ne garde que l'empreinte. Ne jamais mettre la clé `service_role` ou `secret` de Supabase dans ce dépôt.
+Chaque table est protégée par des règles d'accès (RLS) : seules les personnes du foyer lisent et modifient ses données. Le widget utilise un jeton remplaçable, qui permet seulement de lire un résumé et les 30 derniers éléments du fil, et d'ajouter une dépense ou un message au nom de son propriétaire, dont la base ne garde que l'empreinte. Ne jamais mettre la clé `service_role` ou `secret` de Supabase dans ce dépôt.

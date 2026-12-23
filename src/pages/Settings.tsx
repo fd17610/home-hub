@@ -84,13 +84,13 @@ export function Settings() {
       </section>}
 
       {!demo && <section className="block"><h2>Widget</h2>
-        <p>Un seul bouton sur l’écran d’accueil. Il ouvre une petite fenêtre : montant, libellé, et c’est ajouté, sans passer par l’application.</p>
+        <p>Vos derniers échanges sur l’écran d’accueil, avec de quoi répondre ou ajouter un paiement sans passer par l’application. Il s’actualise toutes les 30 minutes et à chaque ouverture.</p>
         <ol className="steps">
           <li><a className="link" href={import.meta.env.BASE_URL + 'home-hub-widget.apk'} download>Télécharger le widget Android</a> puis ouvrez le fichier. Android demande une fois d’autoriser l’installation. Si vous avez déjà le widget, il se met à jour et garde son code : arrêtez-vous là.</li>
           <li>Créez le code ci-dessous et copiez-le.</li>
           <li>Sur l’écran d’accueil, appui long, Widgets, Home Hub Widget. Collez le code quand il est demandé.</li>
         </ol>
-        <p className="field-hint">Ce code permet d’ajouter des dépenses à votre nom : ne le partagez pas. Chaque personne crée le sien.</p>
+        <p className="field-hint">Ce code permet de lire le fil et d’écrire à votre nom : ne le partagez pas. Chaque personne crée le sien.</p>
         {widget ? <><p className="code small">{widget}</p><div className="actions"><button className="btn primary" onClick={() => copy(widget)}><Copy size={16} />Copier le code</button></div><p className="field-hint">Il ne sera plus affiché ensuite. En créer un nouveau désactive l’ancien.</p></>
           : <button className="btn" onClick={makeWidget}>Créer le code du widget</button>}
       </section>}

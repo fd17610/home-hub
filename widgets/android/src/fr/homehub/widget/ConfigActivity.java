@@ -57,7 +57,12 @@ public class ConfigActivity extends Activity {
     }
 
     private void done(boolean placing) {
-        HubWidget.requestUpdate(this);
+        HubWidget.draw(this);
+        final Config conf = Config.load(this);
+        final android.content.Context app = getApplicationContext();
+        if (conf != null) new Thread(new Runnable() {
+            @Override public void run() { try { Feed.fetch(app, conf); } catch (Exception e) { /* prochaine mise à jour */ } }
+        }).start();
         if (placing) {
             setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));
             finish();

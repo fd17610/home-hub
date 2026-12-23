@@ -135,9 +135,9 @@ public class AddActivity extends Activity {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    final String json = Api.call(conf, "widget_form", new JSONObject());
-                    if (json.equals(Config.prefs(AddActivity.this).getString("form", null))) return;
-                    Config.prefs(AddActivity.this).edit().putString("form", json).apply();
+                    final String before = Config.prefs(AddActivity.this).getString("form", null);
+                    final String json = Feed.fetch(getApplicationContext(), conf);
+                    if (json.equals(before)) return;
                     runOnUiThread(new Runnable() { @Override public void run() { if (!isDestroyed()) fill(json); } });
                 } catch (Api.RefusedException e) {
                     say(e);
@@ -169,6 +169,7 @@ public class AddActivity extends Activity {
                             finish();
                         }
                     });
+                    try { Feed.fetch(getApplicationContext(), conf); } catch (Exception e) { /* le widget se mettra à jour plus tard */ }
                 } catch (Exception e) { say(e); }
             }
         }).start();
