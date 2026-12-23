@@ -1,0 +1,42 @@
+# Home Hub
+
+Application web du foyer : compte commun réparti selon les revenus, dépenses, remboursements, liste de courses et cartes de fidélité. Elle s'installe sur le téléphone et fonctionne sans réseau.
+
+## Comment les calculs sont faits
+
+- **Part de chacun** : revenu du mois divisé par le total des revenus. Un revenu vaut pour son mois et les suivants, jusqu'à la prochaine modification. Les mois précédents ne changent jamais.
+- **Compte commun** : montant mensuel × part de chacun, plus les achats individuels payés avec ce compte, moins les versements déjà faits.
+- **Remboursements** : ce que chacun a payé de sa poche pour le commun, moins sa part, plus ou moins les avances. Les achats payés par le compte commun n'entrent pas dans ce calcul.
+- Tout est calculé en centimes, sans perte d'arrondi.
+
+## Mise en ligne
+
+1. **Supabase** : créer un projet (région Europe), puis exécuter `supabase/migrations/20261223000000_init.sql` dans l'éditeur SQL.
+2. **Vercel** : importer ce dépôt. Vite est reconnu automatiquement. Ajouter `VITE_SUPABASE_URL` et `VITE_SUPABASE_KEY` (clé *publishable*), puis déployer.
+3. **Supabase > Authentication > URL Configuration** : mettre l'adresse Vercel dans *Site URL* et *Redirect URLs*.
+4. Ouvrir l'adresse sur chaque téléphone, puis menu de Chrome > Ajouter à l'écran d'accueil > Installer.
+5. La première personne crée le foyer. L'autre crée son compte et le rejoint avec le code affiché dans Réglages.
+6. Quand tout le monde est inscrit, désactiver *Allow new users to sign up* dans Supabase.
+
+Sans les deux variables, l'application s'ouvre en démonstration avec des données fictives.
+
+## Reprendre les données Google Sheets
+
+Ajouter `apps-script/ExportBudget.gs` au projet Apps Script, exécuter `exporterBudget`, télécharger le fichier obtenu, puis Réglages > Importer. L'import peut être relancé sans créer de doublons. L'ancien code est conservé dans `apps-script/ancien`, sans sa clé API.
+
+## Widget Android
+
+L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
+
+## Développement
+
+```
+npm install
+npm run dev      # démonstration, ou base réelle avec un fichier .env.local (voir .env.example)
+npm test         # calculs, synchronisation, règles d'accès sur un vrai Postgres
+npm run build
+```
+
+## Sécurité
+
+Chaque table est protégée par des règles d'accès (RLS) : seules les personnes du foyer lisent et modifient ses données. Le widget utilise un jeton de lecture seule, remplaçable, dont la base ne garde que l'empreinte. Ne jamais mettre la clé `service_role` ou `secret` de Supabase dans ce dépôt ni dans Vercel.

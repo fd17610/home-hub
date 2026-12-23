@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Family Budget Manager</title>
+  <?!= include('style'); ?>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════════
+     SPLASH / LOADER
+═══════════════════════════════════════════════════════════ -->
+<div id="splash">
+  <div class="splash-content">
+    <div class="splash-icon">💰</div>
+    <h1 class="splash-title">Family Budget</h1>
+    <p class="splash-sub" id="splash-msg">Connexion à Google Sheets…</p>
+    <div class="splash-bar"><div class="splash-progress"></div></div>
+    <button id="splash-skip" onclick="boot()" style="display:none;margin-top:24px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.3);color:#fff;padding:10px 24px;border-radius:8px;cursor:pointer;font-size:14px">
+      Entrer quand même →
+    </button>
+    <p id="splash-error" style="display:none;margin-top:12px;color:#ff6b8a;font-size:12px;max-width:300px;text-align:center"></p>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     APP SHELL
+═══════════════════════════════════════════════════════════ -->
+<div id="app" class="hidden">
+
+  <!-- ── SIDEBAR ─────────────────────────────────────────── -->
+  <nav id="sidebar">
+    <div class="sidebar-brand">
+      <span class="brand-icon">💰</span>
+      <div>
+        <div class="brand-name">FamilyBudget</div>
+        <div class="brand-period" id="nav-period">Mai 2026</div>
+      </div>
+    </div>
+
+    <ul class="nav-list">
+      <li class="nav-item active" data-page="dashboard">
+        <span class="nav-icon">📊</span>
+        <span>Dashboard</span>
+      </li>
+      <li class="nav-item" data-page="expenses">
+        <span class="nav-icon">💳</span>
+        <span>Dépenses</span>
+        <span class="nav-badge" id="badge-expenses">0</span>
+      </li>
+      <li class="nav-item" data-page="members">
+        <span class="nav-icon">👥</span>
+        <span>Membres</span>
+      </li>
+      <li class="nav-item" data-page="balance">
+        <span class="nav-icon">⚖️</span>
+        <span>Bilan</span>
+      </li>
+      <li class="nav-item" data-page="history">
+        <span class="nav-icon">📅</span>
+        <span>Historique</span>
+      </li>
+      <li class="nav-item" data-page="courses">
+        <span class="nav-icon">🛒</span>
+        <span>Courses</span>
+        <span class="nav-badge" id="badge-courses">0</span>
+      </li>
+    </ul>
+
+    <div class="sidebar-footer">
+      <button class="btn-month-end" onclick="openMonthEndModal()">
+        🔒 Clôturer le mois
+      </button>
+    </div>
+  </nav>
+
+  <!-- ── HAMBURGER MOBILE ──────────────────────────────── -->
+  <button id="hamburger" onclick="toggleSidebar()">☰</button>
+  <div id="overlay" onclick="toggleSidebar()"></div>
+
+  <!-- ── MAIN CONTENT ─────────────────────────────────── -->
+  <main id="main">
+
+    <!-- PAGE: DASHBOARD ──────────────────────────────── -->
+    <section id="page-dashboard" class="page active">
+      <header class="page-header">
+        <div>
+          <h2 class="page-title">Dashboard</h2>
+          <p class="page-sub" id="period-label">Mai 2026</p>
+        </div>
+        <div class="header-actions">
+          <select id="month-selector" class="month-select" onchange="onMonthChange()"></select>
+          <button class="btn-primary" onclick="openExpenseModal()">+ Dépense</button>
+        </div>
+      </header>
+
+      <!-- KPI CARDS -->
+      <div class="kpi-grid" id="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total dépenses</div>
+          <div class="kpi-value" id="kpi-total">—</div>
+          <div class="kpi-sub" id="kpi-nb">0 transactions</div>
+        </div>
+        <div class="kpi-card accent-green">
+          <div class="kpi-label">Dépenses communes</div>
+          <div class="kpi-value" id="kpi-communes">—</div>
+          <div class="kpi-sub">Réparties selon salaires</div>
+        </div>
+        <div class="kpi-card accent-blue">
+          <div class="kpi-label">Dépenses personnelles</div>
+          <div class="kpi-value" id="kpi-perso">—</div>
+          <div class="kpi-sub">À charge individuelle</div>
+        </div>
+        <div class="kpi-card accent-pink">
+          <div class="kpi-label">Total salaires</div>
+          <div class="kpi-value" id="kpi-salaires">—</div>
+          <div class="kpi-sub">Revenus du foyer</div>
+        </div>
+      </div>
+
+      <!-- MEMBER SOLDE CARDS -->
+      <div class="section-title">Soldes des membres</div>
+      <div class="member-cards" id="member-cards"></div>
+
+      <!-- CHARTS ROW -->
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-title">Répartition par catégorie</div>
+          <canvas id="chart-categories"></canvas>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title">Évolution mensuelle</div>
+          <canvas id="chart-trend"></canvas>
+        </div>
+      </div>
+
+      <!-- DEBTS -->
+      <div class="section-title">Dettes & Remboursements</div>
+      <div id="debts-list" class="debts-list"></div>
+
+      <!-- RECENT TRANSACTIONS -->
+      <div class="section-title">Transactions récentes</div>
+      <div id="recent-transactions"></div>
+    </section>
+
+    <!-- PAGE: EXPENSES ───────────────────────────────── -->
+    <section id="page-expenses" class="page">
+      <header class="page-header">
+        <div>
+          <h2 class="page-title">Dépenses</h2>
+          <p class="page-sub">Toutes les transactions</p>
+        </div>
+        <div class="header-actions">
+          <input type="text" id="search-input" class="search-box" placeholder="🔍 Rechercher…" oninput="onSearch()">
+          <button class="btn-primary" onclick="openExpenseModal()">+ Dépense</button>
+        </div>
+      </header>
+      <div id="expenses-table-wrap">
+        <table class="data-table" id="expenses-table">
+          <thead>
+            <tr>
+              <th>Date</th><th>Catégorie</th><th>Description</th>
+              <th>Montant</th><th>Payé par</th><th>Pour</th>
+              <th>Type</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="expenses-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PAGE: MEMBERS ────────────────────────────────── -->
+    <section id="page-members" class="page">
+      <header class="page-header">
+        <div>
+          <h2 class="page-title">Membres</h2>
+          <p class="page-sub">Famille & salaires</p>
+        </div>
+        <button class="btn-primary" onclick="openMemberModal()">+ Membre</button>
+      </header>
+      <div id="members-grid" class="members-grid"></div>
+    </section>
+
+    <!-- PAGE: BALANCE ────────────────────────────────── -->
+    <section id="page-balance" class="page">
+      <header class="page-header">
+        <div>
+          <h2 class="page-title">Bilan du mois</h2>
+          <p class="page-sub" id="balance-period">Mai 2026</p>
+        </div>
+        <button class="btn-outline" onclick="generateMonthEnd()">📥 Générer rapport</button>
+      </header>
+      <div id="balance-content"></div>
+    </section>
+
+    <!-- PAGE: HISTORY ────────────────────────────────── -->
+    <section id="page-history" class="page">
+      <header class="page-header">
+        <div>
+          <h2 class="page-title">Historique</h2>
+          <p class="page-sub">Bilans mensuels archivés</p>
+        </div>
+      </header>
+      <div id="history-content"></div>
+    </section>
+
+    <!-- PAGE: COURSES ────────────────────────────────── -->
+    <section id="page-courses" class="page">
+      <header class="page-header">
+        <div>
+          <h2 class="page-title">Liste de courses</h2>
+          <p class="page-sub">Ajoute au fil de la journée, coche pendant les courses</p>
+        </div>
+      </header>
+
+      <div id="courses-store-tabs" class="courses-store-tabs"></div>
+
+      <div class="courses-add-bar">
+        <input type="text" id="course-input" class="form-control" placeholder="Ajouter un article… (Entrée pour valider)" autocomplete="off" list="course-suggestions">
+        <datalist id="course-suggestions"></datalist>
+        <select id="course-rayon" class="form-control courses-select"></select>
+        <select id="course-magasin" class="form-control courses-select"></select>
+        <button class="btn-primary" onclick="addCourseItemUI()">+ Ajouter</button>
+      </div>
+
+      <div id="courses-list" class="courses-list"></div>
+
+      <div class="courses-footer">
+        <span id="courses-count" class="page-sub"></span>
+        <button class="btn-outline" onclick="clearCheckedItemsUI()">🗑️ Vider les cochés</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════
+     MODALS
+═══════════════════════════════════════════════════════════ -->
+
+<!-- MODAL: Ajout/Edit Dépense -->
+<div id="modal-expense" class="modal-overlay hidden" onclick="closeModalOnOverlay(event,'modal-expense')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-expense-title">Nouvelle dépense</h3>
+      <button class="modal-close" onclick="closeModal('modal-expense')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="expense-id">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Date *</label>
+          <input type="date" id="expense-date" class="form-control">
+        </div>
+        <div class="form-group">
+          <label>Type *</label>
+          <select id="expense-type" class="form-control" onchange="onExpenseTypeChange()">
+            <option value="Commune">Commune</option>
+            <option value="Personnelle">Personnelle</option>
+            <option value="Avance">Avance pour quelqu'un</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Catégorie *</label>
+          <select id="expense-categorie" class="form-control"></select>
+        </div>
+        <div class="form-group">
+          <label>Montant (€) *</label>
+          <input type="number" id="expense-montant" class="form-control" min="0" step="0.01" placeholder="0.00">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Description</label>
+        <input type="text" id="expense-description" class="form-control" placeholder="Ex: Courses Carrefour">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Payé par *</label>
+          <select id="expense-payepar" class="form-control"></select>
+        </div>
+        <div class="form-group" id="pourqui-group">
+          <label id="pourqui-label">Pour qui</label>
+          <select id="expense-pourqui" class="form-control"></select>
+        </div>
+      </div>
+      <!-- Aperçu répartition -->
+      <div id="repartition-preview" class="repartition-preview hidden">
+        <div class="repartition-title">📊 Répartition automatique</div>
+        <div id="repartition-content"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-outline" onclick="closeModal('modal-expense')">Annuler</button>
+      <button class="btn-primary" onclick="saveExpense()">💾 Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Ajout/Edit Membre -->
+<div id="modal-member" class="modal-overlay hidden" onclick="closeModalOnOverlay(event,'modal-member')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3 id="modal-member-title">Nouveau membre</h3>
+      <button class="modal-close" onclick="closeModal('modal-member')">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="member-id">
+      <div class="form-group">
+        <label>Nom *</label>
+        <input type="text" id="member-nom" class="form-control" placeholder="Ex: Marie">
+      </div>
+      <div class="form-group">
+        <label>Salaire mensuel (€) *</label>
+        <input type="number" id="member-salaire" class="form-control" min="0" step="1" placeholder="0">
+      </div>
+      <div class="form-group">
+        <label>Couleur</label>
+        <div class="color-picker">
+          <input type="color" id="member-couleur" class="color-input" value="#e91e8c">
+          <div class="color-presets">
+            <span class="color-preset" style="background:#e91e8c" onclick="setColor('#e91e8c')"></span>
+            <span class="color-preset" style="background:#00b4d8" onclick="setColor('#00b4d8')"></span>
+            <span class="color-preset" style="background:#f4a261" onclick="setColor('#f4a261')"></span>
+            <span class="color-preset" style="background:#2a9d8f" onclick="setColor('#2a9d8f')"></span>
+            <span class="color-preset" style="background:#e76f51" onclick="setColor('#e76f51')"></span>
+            <span class="color-preset" style="background:#a8dadc" onclick="setColor('#a8dadc')"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-outline" onclick="closeModal('modal-member')">Annuler</button>
+      <button class="btn-primary" onclick="saveMember()">💾 Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Clôture de mois -->
+<div id="modal-monthend" class="modal-overlay hidden" onclick="closeModalOnOverlay(event,'modal-monthend')">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>🔒 Clôturer le mois</h3>
+      <button class="modal-close" onclick="closeModal('modal-monthend')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p>Cette action va archiver le bilan du mois en cours et l'enregistrer dans l'historique.</p>
+      <div class="alert-box">⚠️ Cette opération ne supprime pas les transactions, elle génère un snapshot du bilan.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-outline" onclick="closeModal('modal-monthend')">Annuler</button>
+      <button class="btn-danger" onclick="confirmMonthEnd()">🔒 Confirmer la clôture</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Confirmation -->
+<div id="modal-confirm" class="modal-overlay hidden" onclick="closeModalOnOverlay(event,'modal-confirm')">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3 id="confirm-title">Confirmer</h3>
+      <button class="modal-close" onclick="closeModal('modal-confirm')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="confirm-message" style="color:var(--text-muted);font-size:14px;line-height:1.6"></p>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-outline" onclick="closeModal('modal-confirm')">Annuler</button>
+      <button class="btn-danger" onclick="executeConfirm()">Confirmer</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Remboursement -->
+<div id="modal-remboursement" class="modal-overlay hidden" onclick="closeModalOnOverlay(event,'modal-remboursement')">
+  <div class="modal modal-sm">
+    <div class="modal-header">
+      <h3>💸 Enregistrer un remboursement</h3>
+      <button class="modal-close" onclick="closeModal('modal-remboursement')">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="remb-description" style="color:var(--text-muted);font-size:14px;margin-bottom:4px"></p>
+      <div class="form-group">
+        <label>Montant remboursé (€) *</label>
+        <input type="number" id="remb-montant" class="form-control" min="0" step="0.01">
+      </div>
+      <div class="form-group">
+        <label>Date</label>
+        <input type="date" id="remb-date" class="form-control">
+      </div>
+      <div class="form-group">
+        <label>Note (optionnel)</label>
+        <input type="text" id="remb-note" class="form-control" placeholder="Ex: Viré par Lydia">
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-outline" onclick="closeModal('modal-remboursement')">Annuler</button>
+      <button class="btn-primary" onclick="saveRemboursement()">💾 Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST NOTIFICATIONS -->
+<div id="toast-container"></div>
+
+<?!= include('script'); ?>
+</body>
+</html>

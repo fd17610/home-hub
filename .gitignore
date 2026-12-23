@@ -1,0 +1,11 @@
+node_modules
+dist
+dist-demo
+.env
+.env.local
+*.local
+export-budget*.json
+widgets/android/.gradle
+widgets/android/**/build
+widgets/android/local.properties
+e2e.tmp.mjs

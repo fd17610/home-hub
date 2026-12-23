@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Home Hub Widget</string>
+    <string name="widget_description">Solde du mois, ajout d’un achat, courses et cartes</string>
+    <string name="common">+ Commun</string>
+    <string name="personal">+ Individuel</string>
+    <string name="shopping">Courses</string>
+    <string name="cards">Cartes</string>
+    <string name="refresh">Actualiser</string>
+    <string name="loading">Home Hub</string>
+</resources>

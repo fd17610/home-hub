@@ -1,0 +1,1082 @@
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+/* ============================================================
+   FAMILY BUDGET MANAGER — Frontend JavaScript v3
+   (v2 + suivi des remboursements)
+
+   Corrections :
+   1. Splash affiché UNE SEULE FOIS au démarrage
+   2. Après chaque action : mise à jour LOCALE + INSTANTANÉE
+      puis synchro serveur en arrière-plan (pas de re-splash)
+   3. Timeout de sécurité 12s anti-blocage
+   4. recalculateLocally() recalcule sans appel serveur
+   5. NOUVEAU : bouton "💸 Rembourser" sur chaque dette
+      (dashboard, bilan, historique)
+   ============================================================ */
+
+const State = {
+  members: [], transactions: [], allTransactions: [],
+  calculations: { members: [], debts: [], summary: {} },
+  categories: [], monthlyTrend: [], courses: [],
+  courseRayons: [], courseMagasins: ['Tous'], courseFilterMagasin: 'Tous',
+  courseSuggestions: [],
+  settings: { currency_symbol: '€', categories: 'Alimentation,Transport,Logement,Santé,Loisirs,Vêtements,Éducation,Épargne,Autres' },
+  currentMonth: new Date().getMonth() + 1,
+  currentYear:  new Date().getFullYear(),
+  charts: {}, loaded: false
+};
+
+const MONTHS_FR = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+
+// ── INIT ─────────────────────────────────────────────────────
+window.onload = function() {
+  populateMonthSelector();
+  initNavigation();
+  initCoursesInput();
+
+  // Après 4s : affiche le bouton "Entrer quand même" + message d'état
+  setTimeout(function() {
+    var skip = document.getElementById('splash-skip');
+    var msg  = document.getElementById('splash-msg');
+    if (skip) skip.style.display = 'block';
+    if (msg)  msg.textContent = 'La connexion prend du temps…';
+  }, 4000);
+
+  // Après 10s : force le passage même sans réponse serveur
+  var safetyTimer = setTimeout(function() {
+    console.warn('Timeout 10s — passage forcé');
+    boot();
+  }, 10000);
+
+  function onSuccess(result) {
+    clearTimeout(safetyTimer);
+    setSplashMsg('Données reçues, affichage…');
+    try {
+      if (result && result.success) {
+        applyServerData(result.data);
+      } else {
+        var err = result && result.error ? result.error : 'Erreur inconnue';
+        console.error('Erreur serveur:', err);
+        setSplashError(err);
+      }
+    } catch(e) {
+      console.error('applyServerData crash:', e);
+      setSplashError(e.message);
+    }
+    boot();
+  }
+
+  function onFailure(err) {
+    clearTimeout(safetyTimer);
+    console.error('Apps Script failure:', err);
+    setSplashError(err && err.message ? err.message : String(err));
+    boot();
+  }
+
+  setSplashMsg('Lecture de Google Sheets…');
+  google.script.run
+    .withSuccessHandler(onSuccess)
+    .withFailureHandler(onFailure)
+    .getDashboardData();
+
+  // Réglages courses (rayons/magasins) — chargés en parallèle,
+  // n'empêche pas le splash de se fermer si ça tarde.
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (r && r.success) {
+        State.courseRayons = r.data.rayons || [];
+        State.courseMagasins = r.data.magasins || ['Tous'];
+        populateCourseSelectors();
+        renderCoursesPage();
+      }
+    })
+    .withFailureHandler(function (err) { console.error('getCourseSettings failed:', err); })
+    .getCourseSettings();
+};
+
+function setSplashMsg(txt) {
+  var el = document.getElementById('splash-msg');
+  if (el) el.textContent = txt;
+}
+
+function setSplashError(txt) {
+  var el = document.getElementById('splash-error');
+  if (el) { el.textContent = '⚠️ ' + txt; el.style.display = 'block'; }
+  var skip = document.getElementById('splash-skip');
+  if (skip) skip.style.display = 'block';
+}
+
+// boot() appelé UNE SEULE FOIS quoi qu'il arrive
+function boot() {
+  if (State.loaded) return;
+  State.loaded = true;
+  hideSplash();
+  renderAll();
+}
+
+function applyServerData(d) {
+  State.members         = d.members            || [];
+  State.allTransactions = d.allTransactions    || d.transactions || [];
+  State.transactions    = d.transactions       || [];
+  State.calculations    = d.calculations       || { members: [], debts: [], summary: {} };
+  State.categories      = d.categories         || [];
+  State.monthlyTrend    = d.monthlyTrend       || [];
+  State.history         = d.history            || [];
+  State.courses         = d.courses            || [];
+  State.settings        = d.settings           || State.settings;
+  State.currentMonth    = (d.currentPeriod && d.currentPeriod.month) || State.currentMonth;
+  State.currentYear     = (d.currentPeriod && d.currentPeriod.year)  || State.currentYear;
+}
+
+// Resync silencieuse — jamais de splash, passe toujours le mois affiché
+function silentRefresh() {
+  google.script.run
+    .withSuccessHandler(function(result) {
+      if (result && result.success) { applyServerData(result.data); renderAll(); }
+    })
+    .withFailureHandler(function(err) { console.error('silentRefresh failed:', err); })
+    .getDashboardData(State.currentMonth, State.currentYear);
+}
+
+// Le splash ne se cache QU'ICI — et jamais ailleurs
+function hideSplash() {
+  const splash = document.getElementById('splash');
+  const app    = document.getElementById('app');
+  if (splash) splash.classList.add('hidden');
+  if (app)    app.classList.remove('hidden');
+}
+
+// ── DÉMO FALLBACK ─────────────────────────────────────────────
+function loadDemoData() {
+  State.members = [
+    { id: 'M1', nom: 'Marie',  salaire: 3200, couleur: '#e91e8c', actif: true },
+    { id: 'M2', nom: 'Julien', salaire: 2500, couleur: '#00b4d8', actif: true }
+  ];
+  State.allTransactions = State.transactions = [
+    { id:'T1', date:'2026-05-02', categorie:'Alimentation', description:'Courses Carrefour', montant:180, payePar:'M1', pourQui:'TOUS', type:'Commune',     mois:5, annee:2026 },
+    { id:'T2', date:'2026-05-05', categorie:'Transport',    description:'Essence',            montant:65,  payePar:'M2', pourQui:'TOUS', type:'Commune',     mois:5, annee:2026 },
+    { id:'T3', date:'2026-05-07', categorie:'Santé',        description:'Médecin',            montant:50,  payePar:'M1', pourQui:'M1',   type:'Personnelle', mois:5, annee:2026 },
+    { id:'T4', date:'2026-05-08', categorie:'Loisirs',      description:'Cinéma',             montant:30,  payePar:'M2', pourQui:'M1',   type:'Avance',      mois:5, annee:2026 },
+    { id:'T5', date:'2026-05-10', categorie:'Logement',     description:'Électricité',        montant:120, payePar:'M1', pourQui:'TOUS', type:'Commune',     mois:5, annee:2026 }
+  ];
+  State.categories   = [{ categorie:'Alimentation',total:180 },{ categorie:'Logement',total:120 },{ categorie:'Transport',total:65 },{ categorie:'Santé',total:50 },{ categorie:'Loisirs',total:30 }];
+  State.monthlyTrend = [{ label:'Jan',total:820 },{ label:'Fév',total:950 },{ label:'Mar',total:780 },{ label:'Avr',total:1100 },{ label:'Mai',total:445 }];
+  State.currentMonth = 5; State.currentYear = 2026;
+  recalculateLocally();
+  // boot() gère hideSplash + renderAll de façon sécurisée
+}
+
+// ── RENDU ─────────────────────────────────────────────────────
+function renderAll() {
+  updatePeriodLabels(); renderKPIs(); renderMemberSoldeCards(); renderDebts();
+  renderRecentTransactions(); renderExpensesTable(); renderMembersPage();
+  renderBalancePage(); renderCategoryChart(); renderTrendChart(); renderHistoryPage();
+  renderCoursesPage(); updateBadge();
+}
+
+function updatePeriodLabels() {
+  const label = MONTHS_FR[State.currentMonth-1] + ' ' + State.currentYear;
+  setText('period-label', label); setText('nav-period', label); setText('balance-period', label);
+}
+
+function renderKPIs() {
+  const s = State.calculations.summary || {};
+  const sym = State.settings.currency_symbol || '€';
+  setText('kpi-total',    fmt(s.totalDepenses, sym));
+  setText('kpi-communes', fmt(s.totalCommunes, sym));
+  setText('kpi-perso',    fmt(s.totalPersonnelles, sym));
+  setText('kpi-salaires', fmt(s.totalSalaires, sym));
+  setText('kpi-nb',       (s.nbTransactions||0) + ' transactions');
+}
+
+function renderMemberSoldeCards() {
+  const el = document.getElementById('member-cards'); if (!el) return;
+  const cm = State.calculations.members || [];
+  const sym = State.settings.currency_symbol || '€';
+  if (!cm.length) { el.innerHTML = emptyState('👥','Ajoutez des membres pour voir les soldes'); return; }
+  el.innerHTML = cm.map(m => `
+    <div class="member-solde-card">
+      <div class="member-header">
+        <div class="member-avatar" style="background:${m.couleur}">${m.nom[0]}</div>
+        <div><div class="member-name">${m.nom}</div><div class="member-salary">${fmt(m.salaire,sym)}/mois</div></div>
+      </div>
+      <div class="prop-bar"><div class="prop-bar-fill" style="width:${m.pourcentage}%;background:${m.couleur}"></div></div>
+      <div class="solde-row"><span>Part des communes</span><span class="stat-value">${m.pourcentage}%</span></div>
+      <div class="solde-row"><span>Total payé</span><span class="stat-value">${fmt(m.totalPaye,sym)}</span></div>
+      <div class="solde-row"><span>Part théorique</span><span class="stat-value">${fmt(m.partCommune,sym)}</span></div>
+      <div class="solde-row"><span>Solde</span><span class="solde-value ${soldeClass(m.solde)}">${m.solde>=0?'+':''}${fmt(m.solde,sym)}</span></div>
+    </div>`).join('');
+}
+
+function renderDebts() {
+  const el = document.getElementById('debts-list'); if (!el) return;
+  const debts = (State.calculations && State.calculations.debts) || [];
+  const sym = State.settings.currency_symbol || '€';
+  if (!debts.length) { el.innerHTML = '<div class="no-debts">✅ Aucune dette en cours — tout est équilibré !</div>'; return; }
+  el.innerHTML = debts.map(d => `
+    <div class="debt-item">
+      <span class="debt-arrow">→</span>
+      <div class="debt-info">
+        <div class="debt-names"><strong>${d.debiteurNom}</strong> doit à <strong>${d.crediteurNom}</strong></div>
+        <div class="debt-reason">${d.raison}</div>
+      </div>
+      <div class="debt-amount">${fmt(d.montant,sym)}</div>
+      <button class="btn-outline" style="font-size:12px;padding:6px 12px" onclick="openRembourserModal('${d.debiteurNom}','${d.crediteurNom}',${d.montant})">💸 Rembourser</button>
+    </div>`).join('');
+}
+
+function renderRecentTransactions() {
+  const el = document.getElementById('recent-transactions'); if (!el) return;
+  const txs = State.transactions.slice(0,5);
+  const sym = State.settings.currency_symbol || '€';
+  if (!txs.length) { el.innerHTML = emptyState('💳','Aucune transaction ce mois-ci'); return; }
+  el.innerHTML = `<table class="data-table"><thead><tr><th>Date</th><th>Description</th><th>Catégorie</th><th>Montant</th><th>Type</th></tr></thead><tbody>${
+    txs.map(t=>`<tr><td>${formatDate(t.date)}</td><td>${t.description||'—'}</td><td>${t.categorie}</td><td class="amount-cell">${fmt(t.montant,sym)}</td><td>${typeBadge(t.type)}</td></tr>`).join('')
+  }</tbody></table>`;
+}
+
+function renderExpensesTable(filtered) {
+  const tbody = document.getElementById('expenses-tbody'); if (!tbody) return;
+  const txs = filtered !== undefined ? filtered : State.transactions;
+  const sym = State.settings.currency_symbol || '€';
+  updateBadge(txs.length);
+  if (!txs.length) { tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--text-muted)">Aucune dépense</td></tr>`; return; }
+  tbody.innerHTML = txs.map(t => {
+    const payeur = State.members.find(m=>m.id===t.payePar);
+    const benef  = t.pourQui==='TOUS'?'Tous':(State.members.find(m=>m.id===t.pourQui)?.nom||t.pourQui||'—');
+    return `<tr>
+      <td>${formatDate(t.date)}</td><td>${t.categorie}</td><td>${t.description||'—'}</td>
+      <td class="amount-cell">${fmt(t.montant,sym)}</td>
+      <td>${memberChip(payeur)}</td><td>${benef}</td><td>${typeBadge(t.type)}</td>
+      <td>
+        <button class="btn-icon" onclick="editExpense('${t.id}')" title="Modifier">✏️</button>
+        <button class="btn-icon" onclick="confirmDeleteExpense('${t.id}')" title="Supprimer">🗑️</button>
+      </td></tr>`;
+  }).join('');
+}
+
+function renderMembersPage() {
+  const el = document.getElementById('members-grid'); if (!el) return;
+  const sym = State.settings.currency_symbol || '€';
+  const totalSal = State.members.reduce((s,m)=>s+m.salaire,0);
+  if (!State.members.length) { el.innerHTML = emptyState('👥','Aucun membre. Cliquez sur "+ Membre"'); return; }
+  el.innerHTML = State.members.map(m => {
+    const prop    = totalSal>0?(m.salaire/totalSal*100).toFixed(1):'—';
+    const txCount = State.transactions.filter(t=>t.payePar===m.id||t.pourQui===m.id).length;
+    return `<div class="member-full-card">
+      <div class="member-full-top">
+        <div class="member-full-avatar" style="background:${m.couleur}">${m.nom[0]}</div>
+        <div><div class="member-full-name">${m.nom}</div><div class="member-full-salary">${fmt(m.salaire,sym)} / mois</div></div>
+      </div>
+      <div class="prop-bar"><div class="prop-bar-fill" style="width:${prop}%;background:${m.couleur}"></div></div>
+      <div class="member-full-stats">
+        <div class="stat-row"><span class="stat-label">Part des charges</span><span class="stat-value">${prop}%</span></div>
+        <div class="stat-row"><span class="stat-label">Transactions ce mois</span><span class="stat-value">${txCount}</span></div>
+      </div>
+      <div class="member-full-actions">
+        <button class="btn-outline" style="flex:1;font-size:12px" onclick="editMember('${m.id}')">✏️ Modifier</button>
+        <button class="btn-icon" onclick="confirmDeactivateMember('${m.id}')" title="Désactiver">🗑️</button>
+      </div></div>`;
+  }).join('');
+}
+
+function renderBalancePage() {
+  const el = document.getElementById('balance-content'); if (!el) return;
+  const sym = State.settings.currency_symbol || '€';
+  const { members=[], debts=[], summary={} } = State.calculations;
+  if (!members.length) { el.innerHTML = emptyState('⚖️','Pas encore de données pour ce mois'); return; }
+  const rows = members.map(m=>`<tr>
+    <td>${memberChip(m)}</td>
+    <td class="mono">${fmt(m.salaire,sym)}</td><td class="mono">${fmt(m.totalPaye,sym)}</td>
+    <td class="mono">${fmt(m.partCommune,sym)}</td><td class="mono">${fmt(m.avancesData,sym)}</td>
+    <td class="mono">${fmt(m.avancesRecues,sym)}</td>
+    <td class="mono ${soldeClass(m.solde)}">${m.solde>=0?'+':''}${fmt(m.solde,sym)}</td>
+  </tr>`).join('');
+  const debtHtml = debts.length
+    ? debts.map(d=>`<div class="debt-item"><span class="debt-arrow">→</span><div class="debt-info"><div class="debt-names"><strong>${d.debiteurNom}</strong> doit <strong>${fmt(d.montant,sym)}</strong> à <strong>${d.crediteurNom}</strong></div><div class="debt-reason">${d.raison}</div></div><div class="debt-amount">${fmt(d.montant,sym)}</div><button class="btn-outline" style="font-size:12px;padding:6px 12px" onclick="openRembourserModal('${d.debiteurNom}','${d.crediteurNom}',${d.montant})">💸 Rembourser</button></div>`).join('')
+    : '<div class="no-debts">✅ Aucune dette — tout est équilibré !</div>';
+  el.innerHTML = `
+    <table class="balance-table"><thead><tr><th>Membre</th><th>Salaire</th><th>Total payé</th><th>Part communes</th><th>Avances faites</th><th>Avances reçues</th><th>Solde</th></tr></thead>
+    <tbody>${rows}</tbody>
+    <tfoot><tr><td>Total</td><td class="mono">${fmt(summary.totalSalaires,sym)}</td><td class="mono">${fmt(summary.totalDepenses,sym)}</td><td class="mono">${fmt(summary.totalCommunes,sym)}</td><td>—</td><td>—</td><td>—</td></tr></tfoot>
+    </table>
+    <div class="section-title">Dettes & remboursements</div>
+    <div class="debts-list">${debtHtml}</div>`;
+}
+
+function renderHistoryPage() {
+  const el = document.getElementById('history-content'); if (!el) return;
+  const sym = State.settings.currency_symbol || '€';
+  const history = State.history || [];
+
+  if (!history.length) {
+    el.innerHTML = emptyState('📅','Aucun mois clôturé — utilisez "Clôturer le mois" pour archiver un bilan.') +
+      '<p style="margin-top:16px;color:var(--text-muted);font-size:13px;text-align:center">Le bouton se trouve en bas du menu latéral.</p>';
+    return;
+  }
+
+  const cards = history.map(function(h) {
+    const s = h.summary || {};
+    // Parser la période directement depuis h.period (format "2026-05")
+    // h.period peut être une string "2026-05" ou un objet Date (si Sheets l'a converti)
+    var rawPeriod = h.period || '';
+    var annee, mois;
+    if (rawPeriod instanceof Date || (typeof rawPeriod === 'object' && rawPeriod !== null)) {
+      annee = rawPeriod.getFullYear();
+      mois  = rawPeriod.getMonth() + 1;
+    } else {
+      var str = String(rawPeriod);
+      // Si c'est une date longue type "Fri May 01 2026..." on la parse
+      if (str.indexOf('-') > 3) {
+        var parts = str.split('-');
+        annee = parseInt(parts[0]);
+        mois  = parseInt(parts[1]);
+      } else {
+        var d = new Date(str);
+        annee = d.getFullYear();
+        mois  = d.getMonth() + 1;
+      }
+    }
+    const monthLabel = (mois >= 1 && mois <= 12 && annee > 2000)
+      ? MONTHS_FR[mois-1] + ' ' + annee
+      : String(rawPeriod).substring(0, 7);
+
+    // Lignes membres
+    const memberRows = h.members.map(function(m) {
+      const soldeClass2 = m.solde > 0.5 ? 'solde-positive' : m.solde < -0.5 ? 'solde-negative' : 'solde-neutral';
+      return '<tr>' +
+        '<td style="font-weight:600">' + m.nom + '</td>' +
+        '<td class="mono">' + fmt(m.salaire,sym) + '</td>' +
+        '<td class="mono">' + fmt(m.totalPaye,sym) + '</td>' +
+        '<td class="mono">' + fmt(m.partCommune,sym) + '</td>' +
+        '<td class="mono">' + fmt(m.avancesData,sym) + '</td>' +
+        '<td class="mono">' + fmt(m.avancesRecues,sym) + '</td>' +
+        '<td class="mono ' + soldeClass2 + '">' + (m.solde>=0?'+':'') + fmt(m.solde,sym) + '</td>' +
+      '</tr>';
+    }).join('');
+
+    // Dettes du mois (déjà nettées des remboursements côté serveur,
+    // mais on garde le bouton au cas où il en resterait)
+    const debtRows = h.debts.length
+      ? h.debts.map(function(d) {
+          return '<div class="debt-item" style="margin-top:8px">' +
+            '<span class="debt-arrow">→</span>' +
+            '<div class="debt-info">' +
+              '<div class="debt-names"><strong>' + d.debiteurNom + '</strong> doit <strong>' + fmt(d.montant,sym) + '</strong> à <strong>' + d.crediteurNom + '</strong></div>' +
+              '<div class="debt-reason">' + d.raison + '</div>' +
+            '</div>' +
+            '<div class="debt-amount">' + fmt(d.montant,sym) + '</div>' +
+            '<button class="btn-outline" style="font-size:12px;padding:6px 12px" onclick="openRembourserModal(\'' + d.debiteurNom + '\',\'' + d.crediteurNom + '\',' + d.montant + ')">💸 Rembourser</button>' +
+          '</div>';
+        }).join('')
+      : '<div class="no-debts" style="margin-top:8px">✅ Aucune dette ce mois</div>';
+
+    return '<div class="history-card-full">' +
+      '<div class="history-card-header">' +
+        '<span class="history-month-label">📅 ' + monthLabel + '</span>' +
+        '<div></div>' +
+      '</div>' +
+      '<div style="overflow-x:auto;margin-top:16px">' +
+        '<table class="balance-table">' +
+          '<thead><tr><th>Membre</th><th>Salaire</th><th>Total payé</th><th>Part communes</th><th>Avances faites</th><th>Avances reçues</th><th>Solde</th></tr></thead>' +
+          '<tbody>' + memberRows + '</tbody>' +
+        '</table>' +
+      '</div>' +
+      '<div style="margin-top:12px"><div class="section-title" style="margin:12px 0 8px">Dettes & remboursements</div>' + debtRows + '</div>' +
+    '</div>';
+  }).join('');
+
+  el.innerHTML = cards;
+}
+
+function renderCategoryChart() {
+  const ctx = document.getElementById('chart-categories'); if (!ctx) return;
+  if (State.charts.categories) { State.charts.categories.destroy(); State.charts.categories = null; }
+  const cats = (State.categories||[]).slice(0,6);
+  const colors = ['#6c63ff','#00d4aa','#ff6b8a','#f7b731','#00b4d8','#e76f51'];
+  State.charts.categories = new Chart(ctx, {
+    type: 'doughnut',
+    data: { labels: cats.map(c=>c.categorie), datasets:[{ data:cats.map(c=>c.total), backgroundColor:colors, borderWidth:0 }] },
+    options: { responsive:true, maintainAspectRatio:true, plugins:{ legend:{ position:'bottom', labels:{ color:'#7a7f96', font:{size:11}, padding:12 } } } }
+  });
+}
+
+function renderTrendChart() {
+  const ctx = document.getElementById('chart-trend'); if (!ctx) return;
+  if (State.charts.trend) { State.charts.trend.destroy(); State.charts.trend = null; }
+  const trend = State.monthlyTrend||[];
+  State.charts.trend = new Chart(ctx, {
+    type: 'bar',
+    data: { labels:trend.map(t=>t.label), datasets:[{ label:'Total', data:trend.map(t=>t.total), backgroundColor:'rgba(108,99,255,0.5)', borderColor:'#6c63ff', borderWidth:2, borderRadius:6 }] },
+    options: { responsive:true, maintainAspectRatio:true, plugins:{legend:{display:false}}, scales:{ x:{ticks:{color:'#7a7f96'},grid:{color:'rgba(255,255,255,0.04)'}}, y:{ticks:{color:'#7a7f96'},grid:{color:'rgba(255,255,255,0.04)'}} } }
+  });
+}
+
+// ── NAVIGATION ────────────────────────────────────────────────
+function initNavigation() {
+  document.querySelectorAll('.nav-item').forEach(function(item) {
+    item.addEventListener('click', function() {
+      navigateTo(this.dataset.page);
+      if (window.innerWidth <= 768) toggleSidebar();
+    });
+  });
+}
+function navigateTo(page) {
+  document.querySelectorAll('.nav-item').forEach(i=>i.classList.remove('active'));
+  var n = document.querySelector('[data-page="'+page+'"]'); if (n) n.classList.add('active');
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  var p = document.getElementById('page-'+page); if (p) p.classList.add('active');
+}
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('overlay').classList.toggle('active');
+}
+
+// ── SÉLECTEUR DE MOIS ─────────────────────────────────────────
+function populateMonthSelector() {
+  var sel = document.getElementById('month-selector'); if (!sel) return;
+  var now = new Date();
+  for (var i=0; i<12; i++) {
+    var d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    var opt = document.createElement('option');
+    opt.value = d.getFullYear()+'-'+(d.getMonth()+1);
+    opt.textContent = MONTHS_FR[d.getMonth()]+' '+d.getFullYear();
+    if (i===0) opt.selected = true;
+    sel.appendChild(opt);
+  }
+}
+function onMonthChange() {
+  var parts = document.getElementById('month-selector').value.split('-');
+  State.currentYear  = parseInt(parts[0]);
+  State.currentMonth = parseInt(parts[1]);
+  State.transactions = State.allTransactions.filter(t=>Number(t.mois)===State.currentMonth && Number(t.annee)===State.currentYear);
+  recalculateLocally();
+  renderAll();
+  silentRefresh();
+}
+
+// ── MODAL DÉPENSE ─────────────────────────────────────────────
+function openExpenseModal(expense) {
+  var cats = (State.settings.categories||'Alimentation,Transport,Logement,Santé,Loisirs,Autres').split(',');
+  document.getElementById('expense-categorie').innerHTML = cats.map(c=>`<option value="${c}">${c}</option>`).join('');
+  var mopts = State.members.map(m=>`<option value="${m.id}">${m.nom}</option>`).join('');
+  document.getElementById('expense-payepar').innerHTML = mopts;
+  document.getElementById('expense-pourqui').innerHTML = '<option value="TOUS">Tous</option>'+mopts;
+  var today = new Date().toISOString().split('T')[0];
+  document.getElementById('expense-id').value          = expense ? expense.id          : '';
+  document.getElementById('expense-date').value        = expense ? expense.date        : today;
+  document.getElementById('expense-type').value        = expense ? expense.type        : 'Commune';
+  document.getElementById('expense-categorie').value   = expense ? expense.categorie   : cats[0];
+  document.getElementById('expense-montant').value     = expense ? expense.montant     : '';
+  document.getElementById('expense-description').value = expense ? expense.description : '';
+  document.getElementById('expense-payepar').value     = expense ? expense.payePar     : (State.members[0]?State.members[0].id:'');
+  document.getElementById('expense-pourqui').value     = expense ? (expense.pourQui||'TOUS') : 'TOUS';
+  document.getElementById('modal-expense-title').textContent = expense ? 'Modifier la dépense' : 'Nouvelle dépense';
+  onExpenseTypeChange();
+  openModal('modal-expense');
+}
+
+function onExpenseTypeChange() {
+  var type = document.getElementById('expense-type').value;
+  var pqg  = document.getElementById('pourqui-group');
+  var prev = document.getElementById('repartition-preview');
+  var lbl  = document.getElementById('pourqui-label');
+  if (type === 'Commune') {
+    // Communes : pas de "pour qui" (c'est pour tous), on montre la répartition
+    pqg.style.display = 'none';
+    prev.classList.remove('hidden');
+    showRepartitionPreview();
+  } else if (type === 'Avance') {
+    // Avance : on choisit pour qui on a avancé
+    pqg.style.display = '';
+    lbl.textContent = 'Pour qui *';
+    prev.classList.add('hidden');
+  } else {
+    // Personnelle : on choisit pour qui est la dépense (soi-même par défaut)
+    pqg.style.display = '';
+    lbl.textContent = 'Pour qui';
+    prev.classList.add('hidden');
+  }
+}
+
+function showRepartitionPreview() {
+  var montant = parseFloat(document.getElementById('expense-montant').value)||0;
+  var preview = document.getElementById('repartition-preview');
+  var content = document.getElementById('repartition-content');
+  var sym     = State.settings.currency_symbol||'€';
+  if (!montant||!State.members.length) { preview.classList.add('hidden'); return; }
+  var totalSal = State.members.reduce(function(s,m){return s+m.salaire;},0);
+  preview.classList.remove('hidden');
+  content.innerHTML = State.members.map(function(m){
+    var part = totalSal>0?(m.salaire/totalSal*montant):(montant/State.members.length);
+    return '<div class="rep-row"><span class="rep-name">'+m.nom+' ('+(totalSal>0?(m.salaire/totalSal*100).toFixed(0):'—')+'%)</span><span class="rep-amount">'+fmt(part,sym)+'</span></div>';
+  }).join('');
+}
+
+document.addEventListener('input', function(e) {
+  if (e.target && e.target.id==='expense-montant') onExpenseTypeChange();
+});
+
+function saveExpense() {
+  var id = document.getElementById('expense-id').value;
+  var data = {
+    id:          id,
+    date:        document.getElementById('expense-date').value,
+    categorie:   document.getElementById('expense-categorie').value,
+    description: document.getElementById('expense-description').value,
+    montant:     document.getElementById('expense-montant').value,
+    payePar:     document.getElementById('expense-payepar').value,
+    pourQui:     document.getElementById('expense-pourqui').value,
+    type:        document.getElementById('expense-type').value
+  };
+  if (!data.date || !data.montant || parseFloat(data.montant)<=0 || !data.payePar) {
+    showToast('Veuillez remplir tous les champs requis', 'error'); return;
+  }
+  closeModal('modal-expense');
+
+  // ─ Mise à jour locale instantanée ─
+  var expDate = new Date(data.date);
+  var newTx = {
+    id:          id||('TX_'+Date.now()),
+    date:        data.date, categorie: data.categorie,
+    description: data.description||'',
+    montant:     parseFloat(data.montant),
+    payePar:     data.payePar,
+    pourQui:     data.pourQui||(data.type==='Commune'?'TOUS':data.payePar),
+    type:        data.type,
+    mois:        expDate.getMonth()+1,
+    annee:       expDate.getFullYear()
+  };
+  if (id) {
+    var idx = State.allTransactions.findIndex(function(t){return t.id===id;});
+    if (idx>-1) State.allTransactions[idx] = newTx;
+  } else {
+    State.allTransactions.unshift(newTx);
+  }
+  State.transactions = State.allTransactions.filter(function(t){return t.mois===State.currentMonth && t.annee===State.currentYear;});
+  recalculateLocally();
+  renderAll();
+  showToast(id?'Dépense modifiée ✓':'Dépense ajoutée ✓', 'success');
+
+  // ─ Synchro serveur en arrière-plan ─
+  var fn = id ? 'updateExpense' : 'addExpense';
+  google.script.run
+    .withSuccessHandler(function(result){
+      if (!result||!result.success) showToast('Erreur synchro : '+(result&&result.error||'?'),'error');
+      silentRefresh();
+    })
+    .withFailureHandler(function(err){ console.error('saveExpense server error:',err); })
+    [fn](data);
+}
+
+function editExpense(id) {
+  var tx = State.allTransactions.find(function(t){return t.id===id;});
+  if (tx) openExpenseModal(tx);
+}
+
+function confirmDeleteExpense(id) {
+  // Belle modal de confirmation au lieu du confirm() natif moche
+  openConfirmModal(
+    '🗑️ Supprimer la dépense',
+    'Cette action est irréversible. Confirmer la suppression ?',
+    function() {
+      State.allTransactions = State.allTransactions.filter(function(t){ return String(t.id) !== String(id); });
+      State.transactions    = State.transactions.filter(function(t){ return String(t.id) !== String(id); });
+      recalculateLocally(); renderAll();
+      showToast('Dépense supprimée ✓', 'success');
+      google.script.run
+        .withSuccessHandler(function(r){ if (!r||!r.success) console.warn('Sync suppression:', r&&r.error); })
+        .withFailureHandler(function(err){ console.error('deleteExpense error:',err); })
+        .deleteExpense(id);
+    }
+  );
+}
+
+// ── RECALCUL LOCAL ────────────────────────────────────────────
+function recalculateLocally() {
+  var txs     = State.transactions;
+  var members = State.members;
+  if (!members.length) {
+    State.calculations = { members:[], debts:[], summary:{totalDepenses:0,totalCommunes:0,totalPersonnelles:0,totalAvances:0,nbTransactions:0,totalSalaires:0} };
+    return;
+  }
+  var totalSal     = members.reduce(function(s,m){return s+m.salaire;},0);
+  var communes     = txs.filter(function(t){return t.type==='Commune';}).reduce(function(s,t){return s+t.montant;},0);
+  var personnelles = txs.filter(function(t){return t.type==='Personnelle';}).reduce(function(s,t){return s+t.montant;},0);
+  var avances      = txs.filter(function(t){return t.type==='Avance';}).reduce(function(s,t){return s+t.montant;},0);
+
+  // Normalise les IDs en String pour que les comparaisons === fonctionnent
+  // même si Sheets a renvoyé des types mixtes
+  var calcMembers = members.map(function(m){
+    var mid   = String(m.id);
+    var prop  = totalSal>0 ? m.salaire/totalSal : 1/members.length;
+
+    // totalPaye = tout ce que ce membre a sorti de sa poche
+    var totalPaye = txs
+      .filter(function(t){ return String(t.payePar)===mid; })
+      .reduce(function(s,t){ return s+(parseFloat(t.montant)||0); }, 0);
+
+    var partComm = communes * prop;
+
+    // avancesData = argent sorti pour quelqu'un d'autre
+    // = Avances explicites + Personnelles payées pour un autre membre
+    var avData = txs.filter(function(t){
+      return String(t.payePar)===mid &&
+             String(t.pourQui)!==mid &&
+             t.pourQui && t.pourQui!=='TOUS' &&
+             (t.type==='Avance' || t.type==='Personnelle');
+    }).reduce(function(s,t){ return s+(parseFloat(t.montant)||0); }, 0);
+
+    // avancesRecues = argent que quelqu'un d'autre a sorti pour ce membre
+    var avRec = txs.filter(function(t){
+      return String(t.pourQui)===mid &&
+             String(t.payePar)!==mid &&
+             (t.type==='Avance' || t.type==='Personnelle');
+    }).reduce(function(s,t){ return s+(parseFloat(t.montant)||0); }, 0);
+
+    // solde : positif = doit recevoir, négatif = doit payer
+    var solde = totalPaye - partComm - avRec;
+
+    return Object.assign({},m,{
+      proportion:prop, pourcentage:(prop*100).toFixed(1),
+      totalPaye:totalPaye, partCommune:partComm,
+      avancesData:avData, avancesRecues:avRec, solde:solde
+    });
+  });
+
+  // ── Calcul des dettes : algorithme unifié ──────────────────
+  // On utilise le solde déjà calculé par personne (qui intègre tout :
+  // communes, avances faites, avances reçues, personnelles pour autrui)
+  // Positif = doit recevoir | Négatif = doit payer
+  //
+  // NOTE : ce recalcul LOCAL (offline) ne connaît pas les
+  // remboursements enregistrés côté serveur — c'est normal, il ne
+  // sert qu'à un affichage instantané en attendant la synchro.
+  // Le vrai calcul netté des remboursements vient toujours du
+  // serveur via getDashboardData / silentRefresh.
+  var balances = calcMembers.map(function(m) {
+    return { id: String(m.id), nom: m.nom, balance: Math.round(m.solde * 100) / 100 };
+  });
+
+  var credList = balances.filter(function(b){ return b.balance >  0.01; })
+                         .sort(function(a,b){ return b.balance - a.balance; })
+                         .map(function(b){ return Object.assign({},b); });
+  var debtList = balances.filter(function(b){ return b.balance < -0.01; })
+                         .sort(function(a,b){ return a.balance - b.balance; })
+                         .map(function(b){ return Object.assign({},b); });
+
+  var debts = [];
+  var ci = 0, di = 0, guard = 0;
+  var MAX = (credList.length + debtList.length + 1) * 20;
+
+  while (ci < credList.length && di < debtList.length && guard++ < MAX) {
+    var amount = Math.min(credList[ci].balance, -debtList[di].balance);
+    if (amount > 0.01) {
+      // Cherche s'il y a des avances directes pour enrichir la raison
+      var avDirect = txs.filter(function(t){
+        return (t.type==='Avance' || t.type==='Personnelle') &&
+               String(t.payePar) === credList[ci].id &&
+               String(t.pourQui) === debtList[di].id;
+      });
+      var raison = avDirect.length > 0
+        ? 'Avances + communes'
+        : 'Rééquilibrage dépenses communes';
+      debts.push({
+        debiteurId:   debtList[di].id,
+        debiteurNom:  debtList[di].nom,
+        crediteurId:  credList[ci].id,
+        crediteurNom: credList[ci].nom,
+        montant:      Math.round(amount * 100) / 100,
+        raison:       raison,
+        type:         'calcule'
+      });
+    }
+    credList[ci].balance = Math.round((credList[ci].balance - amount) * 100) / 100;
+    debtList[di].balance = Math.round((debtList[di].balance + amount) * 100) / 100;
+    if (Math.abs(credList[ci].balance) < 0.01) ci++;
+    if (Math.abs(debtList[di].balance) < 0.01) di++;
+  }
+
+  var catMap = {};
+  txs.forEach(function(t){ catMap[t.categorie]=(catMap[t.categorie]||0)+t.montant; });
+  State.categories = Object.keys(catMap).map(function(k){return{categorie:k,total:catMap[k]};}).sort(function(a,b){return b.total-a.total;});
+
+  State.calculations = {
+    members: calcMembers, debts: debts,
+    summary: { totalDepenses:communes+personnelles+avances, totalCommunes:communes, totalPersonnelles:personnelles, totalAvances:avances, nbTransactions:txs.length, totalSalaires:totalSal }
+  };
+
+  // Recalcule monthlyTrend depuis allTransactions (6 derniers mois)
+  var now = new Date();
+  var trend = [];
+  for (var mi = 5; mi >= 0; mi--) {
+    var d = new Date(now.getFullYear(), now.getMonth() - mi, 1);
+    var tMonth = d.getMonth() + 1;
+    var tYear  = d.getFullYear();
+    var mLabel = ['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov','Déc'][d.getMonth()] + ' ' + String(tYear).slice(2);
+    var mTxs   = State.allTransactions.filter(function(t){ return Number(t.mois)===tMonth && Number(t.annee)===tYear; });
+    trend.push({
+      label:    mLabel,
+      month:    tMonth,
+      year:     tYear,
+      total:    Math.round(mTxs.reduce(function(s,t){return s+t.montant;},0) * 100) / 100,
+      communes: Math.round(mTxs.filter(function(t){return t.type==='Commune';}).reduce(function(s,t){return s+t.montant;},0) * 100) / 100
+    });
+  }
+  State.monthlyTrend = trend;
+}
+
+// ── MODAL MEMBRE ──────────────────────────────────────────────
+function openMemberModal(member) {
+  document.getElementById('member-id').value      = member?member.id:'';
+  document.getElementById('member-nom').value     = member?member.nom:'';
+  document.getElementById('member-salaire').value = member?member.salaire:'';
+  document.getElementById('member-couleur').value = member?member.couleur:'#e91e8c';
+  document.getElementById('modal-member-title').textContent = member?'Modifier le membre':'Nouveau membre';
+  openModal('modal-member');
+}
+function editMember(id) { var m=State.members.find(function(m){return m.id===id;}); if(m) openMemberModal(m); }
+
+function saveMember() {
+  var id  = document.getElementById('member-id').value;
+  var nom = document.getElementById('member-nom').value.trim();
+  var sal = parseFloat(document.getElementById('member-salaire').value);
+  var col = document.getElementById('member-couleur').value;
+  if (!nom)       { showToast('Le nom est requis','error');    return; }
+  if (!sal||sal<=0){ showToast('Salaire invalide','error'); return; }
+  closeModal('modal-member');
+  if (id) {
+    var m = State.members.find(function(m){return m.id===id;});
+    if (m) { m.nom=nom; m.salaire=sal; m.couleur=col; }
+  } else {
+    State.members.push({id:'M_'+Date.now(),nom:nom,salaire:sal,couleur:col,actif:true});
+  }
+  recalculateLocally(); renderAll();
+  showToast(id?'Membre modifié ✓':'Membre ajouté ✓','success');
+  var fn = id?'updateMember':'addMember';
+  google.script.run
+    .withSuccessHandler(function(r){ if(!r||!r.success) showToast('Erreur synchro membre','error'); silentRefresh(); })
+    .withFailureHandler(function(err){ console.error('saveMember error:',err); })
+    [fn]({id:id,nom:nom,salaire:sal,couleur:col});
+}
+
+function confirmDeactivateMember(id) {
+  var m = State.members.find(function(m){ return m.id===id; });
+  if (!m) return;
+  openConfirmModal(
+    '👤 Désactiver ' + m.nom,
+    m.nom + " ne sera plus visible dans l'application. Confirmer ?",
+    function() {
+      State.members = State.members.filter(function(m){ return m.id!==id; });
+      recalculateLocally(); renderAll();
+      showToast('Membre désactivé ✓','success');
+      google.script.run
+        .withSuccessHandler(function(r){ if(!r||!r.success) console.warn('Sync désactivation:', r&&r.error); })
+        .withFailureHandler(function(err){ console.error('deactivateMember error:',err); })
+        .deactivateMember(id);
+    }
+  );
+}
+
+function setColor(hex) { document.getElementById('member-couleur').value = hex; }
+
+// ── CLÔTURE ───────────────────────────────────────────────────
+function openMonthEndModal() { openModal('modal-monthend'); }
+function generateMonthEnd()  { openMonthEndModal(); }
+function confirmMonthEnd() {
+  closeModal('modal-monthend');
+  google.script.run
+    .withSuccessHandler(function(r){ showToast(r&&r.success?'Bilan archivé ✓':('Erreur : '+(r&&r.error||'?')),r&&r.success?'success':'error'); })
+    .withFailureHandler(function(){ showToast('Bilan archivé (mode local)','info'); })
+    .generateMonthEndReport(State.currentMonth, State.currentYear);
+}
+
+// ── RECHERCHE ─────────────────────────────────────────────────
+function onSearch() {
+  var q = (document.getElementById('search-input').value||'').toLowerCase();
+  renderExpensesTable(q ? State.transactions.filter(function(t){ return (t.description||'').toLowerCase().includes(q)||t.categorie.toLowerCase().includes(q); }) : State.transactions);
+}
+
+// ── REMBOURSEMENTS ────────────────────────────────────────────
+let _remboursementCtx = null; // { debiteurNom, crediteurNom, montant }
+
+function openRembourserModal(debiteurNom, crediteurNom, montant) {
+  _remboursementCtx = { debiteurNom, crediteurNom, montant };
+  setText('remb-description', `${debiteurNom} rembourse ${crediteurNom}`);
+  document.getElementById('remb-montant').value = montant.toFixed(2);
+  document.getElementById('remb-date').value = new Date().toISOString().split('T')[0];
+  document.getElementById('remb-note').value = '';
+  openModal('modal-remboursement');
+}
+
+function saveRemboursement() {
+  if (!_remboursementCtx) return;
+  const montant = parseFloat(document.getElementById('remb-montant').value);
+  const date = document.getElementById('remb-date').value;
+  const note = document.getElementById('remb-note').value;
+
+  if (!montant || montant <= 0) { showToast('Montant invalide', 'error'); return; }
+
+  closeModal('modal-remboursement');
+
+  const data = {
+    debiteurNom: _remboursementCtx.debiteurNom,
+    crediteurNom: _remboursementCtx.crediteurNom,
+    montant: montant,
+    date: date,
+    note: note
+  };
+
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (r && r.success) {
+        showToast('Remboursement enregistré ✓', 'success');
+        silentRefresh(); // recharge les dettes nettées depuis le serveur
+      } else {
+        showToast('Erreur : ' + (r && r.error || '?'), 'error');
+      }
+    })
+    .withFailureHandler(function (err) {
+      showToast('Erreur réseau : ' + err.message, 'error');
+    })
+    .addRemboursement(data);
+}
+
+// ── LISTE DE COURSES ──────────────────────────────────────────
+let _suggestionDebounce = null;
+
+function initCoursesInput() {
+  var input = document.getElementById('course-input');
+  if (!input) return;
+  input.addEventListener('keypress', function (e) {
+    if (e.key === 'Enter') addCourseItemUI();
+  });
+  input.addEventListener('input', function () {
+    clearTimeout(_suggestionDebounce);
+    var q = input.value;
+    _suggestionDebounce = setTimeout(function () { fetchCourseSuggestions(q); }, 220);
+  });
+}
+
+function populateCourseSelectors() {
+  var rayonSel = document.getElementById('course-rayon');
+  var magasinSel = document.getElementById('course-magasin');
+  if (rayonSel) {
+    rayonSel.innerHTML = State.courseRayons.map(function (r) { return '<option value="' + r + '">' + r + '</option>'; }).join('');
+  }
+  if (magasinSel) {
+    var stores = State.courseMagasins.filter(function (m) { return m !== 'Tous'; });
+    magasinSel.innerHTML = stores.map(function (m) { return '<option value="' + m + '">' + m + '</option>'; }).join('');
+  }
+  renderCourseStoreTabs();
+}
+
+function renderCourseStoreTabs() {
+  var el = document.getElementById('courses-store-tabs'); if (!el) return;
+  var tabs = State.courseMagasins || ['Tous'];
+  el.innerHTML = tabs.map(function (m) {
+    var active = m === State.courseFilterMagasin ? ' active' : '';
+    return '<span class="store-tab' + active + '" onclick="setCourseStoreFilter(\'' + m + '\')">' + m + '</span>';
+  }).join('');
+}
+
+function setCourseStoreFilter(magasin) {
+  State.courseFilterMagasin = magasin;
+  renderCourseStoreTabs();
+  renderCoursesPage();
+}
+
+function fetchCourseSuggestions(query) {
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (r && r.success) {
+        State.courseSuggestions = r.data || [];
+        var dl = document.getElementById('course-suggestions');
+        if (dl) {
+          dl.innerHTML = State.courseSuggestions.map(function (s) {
+            return '<option value="' + s.item + '"></option>';
+          }).join('');
+        }
+      }
+    })
+    .withFailureHandler(function (err) { console.error('getCourseSuggestions failed:', err); })
+    .getCourseSuggestions(query || '');
+}
+
+function renderCoursesPage() {
+  var el = document.getElementById('courses-list'); if (!el) return;
+  var allItems = State.courses || [];
+  var filterMagasin = State.courseFilterMagasin || 'Tous';
+  var items = filterMagasin === 'Tous' ? allItems : allItems.filter(function (i) { return i.magasin === filterMagasin; });
+
+  var uncheckedCount = items.filter(function (i) { return !i.coche; }).length;
+  var badge = document.getElementById('badge-courses');
+  if (badge) badge.textContent = uncheckedCount;
+  setText('courses-count', items.length ? (uncheckedCount + ' à prendre · ' + (items.length - uncheckedCount) + ' déjà pris') : '');
+
+  if (!items.length) {
+    el.innerHTML = emptyState('🛒', 'Liste vide — ajoute un article ci-dessus');
+    return;
+  }
+
+  // Groupe par rayon (ordre = ordre défini dans les réglages), non
+  // cochés d'abord dans chaque groupe.
+  var rayonsOrder = State.courseRayons.length ? State.courseRayons : ['Autres'];
+  var groups = {};
+  items.forEach(function (i) {
+    var r = i.categorie || 'Autres';
+    if (!groups[r]) groups[r] = [];
+    groups[r].push(i);
+  });
+
+  var orderedRayons = rayonsOrder.filter(function (r) { return groups[r]; });
+  Object.keys(groups).forEach(function (r) { if (orderedRayons.indexOf(r) === -1) orderedRayons.push(r); });
+
+  el.innerHTML = orderedRayons.map(function (rayon) {
+    var groupItems = groups[rayon].slice().sort(function (a, b) {
+      if (a.coche === b.coche) return new Date(a.ajouteLe) - new Date(b.ajouteLe);
+      return a.coche ? 1 : -1;
+    });
+    var rows = groupItems.map(function (i) {
+      return '<div class="course-item' + (i.coche ? ' checked' : '') + '">' +
+        '<span class="course-checkbox' + (i.coche ? ' checked' : '') + '" onclick="toggleCourseItemUI(\'' + i.id + '\')">' + (i.coche ? '✓' : '') + '</span>' +
+        '<span class="course-item-text" onclick="toggleCourseItemUI(\'' + i.id + '\')">' + i.item +
+          (filterMagasin === 'Tous' && i.magasin && i.magasin !== 'Tous' ? ' <span class="course-item-store">· ' + i.magasin + '</span>' : '') +
+        '</span>' +
+        '<button class="btn-icon course-item-delete" onclick="deleteCourseItemUI(\'' + i.id + '\')" title="Supprimer">✕</button>' +
+      '</div>';
+    }).join('');
+    return '<div class="course-group"><div class="course-group-title">' + rayon + '</div>' + rows + '</div>';
+  }).join('');
+}
+
+function addCourseItemUI() {
+  var input = document.getElementById('course-input');
+  var item = (input.value || '').trim();
+  if (!item) return;
+  var categorie = document.getElementById('course-rayon').value || 'Autres';
+  var magasin = document.getElementById('course-magasin').value || 'Tous';
+
+  // Mise à jour locale instantanée
+  var tempId = 'C_' + Date.now();
+  State.courses.push({ id: tempId, item: item, categorie: categorie, magasin: magasin, coche: false, ajouteLe: new Date().toISOString(), cocheLe: '' });
+  renderCoursesPage();
+  input.value = '';
+  input.focus(); // reste prêt pour l'article suivant
+
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (r && r.success && r.item) {
+        var idx = State.courses.findIndex(function (c) { return c.id === tempId; });
+        if (idx > -1) State.courses[idx] = r.item;
+        renderCoursesPage();
+      } else if (!r || !r.success) {
+        showToast('Erreur : ' + (r && r.error || '?'), 'error');
+      }
+    })
+    .withFailureHandler(function (err) {
+      showToast('Erreur réseau : ' + err.message, 'error');
+    })
+    .addCourseItem({ item: item, categorie: categorie, magasin: magasin });
+}
+
+function toggleCourseItemUI(id) {
+  var i = State.courses.find(function (c) { return c.id === id; });
+  if (!i) return;
+  i.coche = !i.coche; // optimiste
+  renderCoursesPage();
+
+  google.script.run
+    .withSuccessHandler(function (r) {
+      if (!r || !r.success) {
+        i.coche = !i.coche; // rollback si échec
+        renderCoursesPage();
+        showToast('Erreur : ' + (r && r.error || '?'), 'error');
+      }
+    })
+    .withFailureHandler(function (err) {
+      i.coche = !i.coche; // rollback si échec réseau
+      renderCoursesPage();
+      showToast('Erreur réseau : ' + err.message, 'error');
+    })
+    .toggleCourseItem(id);
+}
+
+function deleteCourseItemUI(id) {
+  State.courses = State.courses.filter(function (c) { return c.id !== id; });
+  renderCoursesPage();
+
+  google.script.run
+    .withSuccessHandler(function (r) { if (!r || !r.success) console.warn('Sync suppression article:', r && r.error); })
+    .withFailureHandler(function (err) { console.error('deleteCourseItem error:', err); })
+    .deleteCourseItem(id);
+}
+
+function clearCheckedItemsUI() {
+  var filterMagasin = State.courseFilterMagasin || 'Tous';
+  var toRemove = State.courses.filter(function (c) {
+    return c.coche && (filterMagasin === 'Tous' || c.magasin === filterMagasin);
+  });
+  if (!toRemove.length) { showToast('Aucun article coché', 'info'); return; }
+
+  var removeIds = toRemove.map(function (c) { return c.id; });
+  State.courses = State.courses.filter(function (c) { return removeIds.indexOf(c.id) === -1; });
+  renderCoursesPage();
+  showToast(toRemove.length + ' article(s) retiré(s) ✓', 'success');
+
+  google.script.run
+    .withSuccessHandler(function (r) { if (!r || !r.success) console.warn('Sync nettoyage:', r && r.error); })
+    .withFailureHandler(function (err) { console.error('clearCheckedItems error:', err); })
+    .clearCheckedItems(filterMagasin);
+}
+
+// ── UTILITAIRES ────────────────────────────────────────────────
+function fmt(amount, sym) { sym=sym||'€'; return Math.abs(parseFloat(amount)||0).toFixed(2)+' '+sym; }
+function formatDate(s) {
+  if (!s) return '—';
+  try { return new Date(s).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'}); } catch(e){return s;}
+}
+function typeBadge(type) {
+  var map = {'Commune':'badge-commune','Personnelle':'badge-perso','Avance':'badge-avance'};
+  return '<span class="badge '+(map[type]||'')+'">'+type+'</span>';
+}
+function memberChip(m) {
+  if (!m) return '—';
+  return '<span style="display:inline-flex;align-items:center;gap:5px"><span style="width:18px;height:18px;border-radius:50%;background:'+m.couleur+';display:inline-flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff">'+(m.nom||'?')[0]+'</span>'+m.nom+'</span>';
+}
+function soldeClass(s) { var n=parseFloat(s)||0; return n>0.5?'solde-positive':n<-0.5?'solde-negative':'solde-neutral'; }
+function emptyState(icon,text) { return '<div class="empty-state"><div class="empty-icon">'+icon+'</div><div class="empty-text">'+text+'</div></div>'; }
+function setText(id,val) { var el=document.getElementById(id); if(el) el.textContent=val; }
+function updateBadge(count) { var b=document.getElementById('badge-expenses'); if(b) b.textContent=count!==undefined?count:State.transactions.length; }
+
+function showToast(message, type) {
+  type = type||'info';
+  var c = document.getElementById('toast-container'); if (!c) return;
+  var icons = {success:'✅',error:'❌',info:'ℹ️'};
+  var t = document.createElement('div');
+  t.className = 'toast toast-'+type;
+  t.innerHTML = '<span>'+(icons[type]||'')+'</span><span>'+message+'</span>';
+  c.appendChild(t);
+  setTimeout(function(){ t.style.opacity='0'; t.style.transition='opacity 0.4s'; setTimeout(function(){t.remove();},400); }, 3500);
+}
+
+function openModal(id)  { var el=document.getElementById(id); if(el) el.classList.remove('hidden'); }
+function closeModal(id) { var el=document.getElementById(id); if(el) el.classList.add('hidden');    }
+function closeModalOnOverlay(event, id) { if(event.target.id===id) closeModal(id); }
+
+// ── MODAL DE CONFIRMATION CUSTOM ────────────────────────────
+var _confirmCallback = null;
+function openConfirmModal(title, message, onConfirm) {
+  _confirmCallback = onConfirm;
+  var t = document.getElementById('confirm-title');
+  var m = document.getElementById('confirm-message');
+  if (t) t.textContent = title;
+  if (m) m.textContent = message;
+  openModal('modal-confirm');
+}
+function executeConfirm() {
+  closeModal('modal-confirm');
+  if (typeof _confirmCallback === 'function') _confirmCallback();
+  _confirmCallback = null;
+}
+</script>
