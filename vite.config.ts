@@ -9,29 +9,32 @@ const demoHtml: Plugin = {
   transformIndexHtml: { order: 'pre', handler: h => h.replace(/\s*<link rel="(icon|apple-touch-icon)"[^>]*>/g, '') },
 };
 
+// Adresse GitHub Pages : https://<compte>.github.io/home-hub/
+const BASE = '/home-hub/';
+
 export default defineConfig(({ mode }) => (mode === 'demo' ? {
   base: './', publicDir: false, build: { outDir: 'dist-demo', chunkSizeWarningLimit: 3000 },
   plugins: [react(), demoHtml, viteSingleFile()],
 } : {
-  build: { chunkSizeWarningLimit: 700 },
+  base: BASE, build: { chunkSizeWarningLimit: 700 },
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
     includeAssets: ['icon.svg', 'apple-touch-icon.png'],
     workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], ignoreURLParametersMatching: [/^action$/], navigateFallbackDenylist: [/\.apk$/] },
     manifest: {
-      id: '/', name: 'Home Hub', short_name: 'Home Hub', lang: 'fr', start_url: '/', display: 'standalone',
+      id: BASE, name: 'Home Hub', short_name: 'Home Hub', lang: 'fr', start_url: BASE, scope: BASE, display: 'standalone',
       background_color: '#ffffff', theme_color: '#12403a',
       description: 'Compte commun, dépenses, courses et cartes de fidélité du foyer',
       icons: [
-        { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
-        { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
-        { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        { src: BASE + 'icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: BASE + 'icon-512.png', sizes: '512x512', type: 'image/png' },
+        { src: BASE + 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
       shortcuts: [
-        { name: 'Achat commun', url: '/?action=commun', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
-        { name: 'Achat individuel', url: '/?action=individuel', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
-        { name: 'Liste de courses', url: '/#courses', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
-        { name: 'Cartes de fidélité', url: '/#cartes', icons: [{ src: '/icon-192.png', sizes: '192x192' }] },
+        { name: 'Achat commun', url: BASE + '?action=commun', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
+        { name: 'Achat individuel', url: BASE + '?action=individuel', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
+        { name: 'Liste de courses', url: BASE + '#courses', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
+        { name: 'Cartes de fidélité', url: BASE + '#cartes', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
       ],
     },
   })],

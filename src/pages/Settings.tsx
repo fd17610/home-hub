@@ -67,7 +67,7 @@ export function Settings() {
       {!demo && <section className="block"><h2>Widget</h2>
         <p>Il affiche votre solde et votre versement restant, avec un accès direct à l’ajout d’un achat, aux courses et aux cartes.</p>
         <ol className="steps">
-          <li><a className="link" href="/home-hub-widget.apk" download>Télécharger le widget Android</a> puis ouvrez le fichier. Android demande une fois d’autoriser l’installation.</li>
+          <li><a className="link" href={import.meta.env.BASE_URL + 'home-hub-widget.apk'} download>Télécharger le widget Android</a> puis ouvrez le fichier. Android demande une fois d’autoriser l’installation.</li>
           <li>Créez le code ci-dessous et copiez-le.</li>
           <li>Sur l’écran d’accueil, appui long, Widgets, Home Hub Widget. Collez le code quand il est demandé.</li>
         </ol>
