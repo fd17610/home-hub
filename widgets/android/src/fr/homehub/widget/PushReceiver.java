@@ -14,7 +14,7 @@ public class PushReceiver extends BroadcastReceiver {
         final boolean registration = i.getAction().endsWith(".REGISTRATION");
         if (registration && token == null) {
             String error = i.getStringExtra("error");
-            Config.prefs(c).edit().putString("push_state", error == null ? "format" : "error:" + error).apply();
+            Config.prefs(c).edit().putString("push_state", (Config.prefs(c).getString("push_state", "") + " old:" + (error == null ? "format" : error))).apply();
             return;
         }
         if (!registration) Config.prefs(c).edit().putString("push_state", "received").apply();

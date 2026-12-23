@@ -1,9 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Check, Plus, X } from 'lucide-react';
 import { suggestions } from '../lib/calc';
+import { isFood, parseIngredient, quantity } from '../lib/kitchen';
 import type { ShoppingItem } from '../lib/types';
 import { useApp } from '../ui/app';
-import { Empty } from '../ui/kit';
+import { Empty, KitchenTabs } from '../ui/kit';
+import { PutAwaySheet } from '../ui/StockSheets';
 
 export function Shopping() {
   const { state, store, household, addExpense, toast } = useApp();
@@ -16,26 +18,37 @@ export function Shopping() {
   const todo = items.filter(i => !i.checked).length;
   const done = items.filter(i => i.checked);
 
-  const add = (n: string, a: string, s: string) => {
+  const [putAway, setPutAway] = useState<ShoppingItem[] | null>(null);
+
+  const add = (n: string, a: string, s: string, qty: number | null = null, unit = '') => {
     if (!n.trim()) return;
-    store.mutate({ table: 'shopping_items', type: 'upsert', rows: [{ id: crypto.randomUUID(), household_id: household.id, name: n.trim(), aisle: a, store: s, checked: false, archived: false, created_at: new Date().toISOString() }] });
+    store.mutate({ table: 'shopping_items', type: 'upsert', rows: [{ id: crypto.randomUUID(), household_id: household.id, name: n.trim(), aisle: a, store: s, checked: false, archived: false, qty, unit, created_at: new Date().toISOString() }] });
     setName('');
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const known = sugg.find(s => s.name.toLowerCase() === name.trim().toLowerCase());
-    add(name, known?.aisle ?? aisle, store_);
+    // « 2 kg de carottes » : la quantité est rangée à part du nom.
+    const i = parseIngredient(name);
+    if (!i) return;
+    const known = suggestions(d, i.name).find(s => s.name.toLowerCase() === i.name.toLowerCase());
+    add(i.name, known?.aisle ?? aisle, store_, i.qty, i.unit);
   };
   const toggle = (i: ShoppingItem) => store.mutate({ table: 'shopping_items', type: 'upsert', rows: [{ ...i, checked: !i.checked }] });
   const finish = () => {
     store.mutate({ table: 'shopping_items', type: 'upsert', rows: done.map(i => ({ ...i, archived: true })) });
     toast(done.length > 1 ? `${done.length} articles rangés` : '1 article rangé');
+    const food = done.filter(isFood);
+    if (food.length) setPutAway(food); else ticket();
+  };
+  const ticket = () => {
+    setPutAway(null);
     addExpense({ kind: 'common', description: store_ === 'Tous' ? 'Courses' : store_, category: household.categories.includes('Alimentation') ? 'Alimentation' : undefined });
   };
 
   const order = [...household.aisles, ...new Set(items.map(i => i.aisle).filter(a => !household.aisles.includes(a)))];
   return (
     <div className="page narrow">
+      <KitchenTabs />
       <header className="page-head"><h1>Courses</h1><p className="muted">{todo ? `${todo} à prendre` : 'Tout est pris'}</p></header>
       <div className="chips" role="group" aria-label="Magasin">
         {['Tous', ...household.stores].map(s => <button key={s} className={'chip' + (s === store_ ? ' on' : '')} aria-pressed={s === store_} onClick={() => setStore(s)}>{s}</button>)}
@@ -54,13 +67,14 @@ export function Shopping() {
             <ul className="list">{g.map(i => (
               <li key={i.id} className={'item' + (i.checked ? ' off' : '')}>
                 <label><input type="checkbox" checked={i.checked} onChange={() => toggle(i)} /><span className="box"><Check size={16} strokeWidth={3} /></span>
-                  <span className="item-name">{i.name}</span>{store_ === 'Tous' && i.store !== 'Tous' && <small>{i.store}</small>}</label>
+                  <span className="item-name">{i.name}{quantity(i.qty, i.unit) && <small> {quantity(i.qty, i.unit)}</small>}</span>{store_ === 'Tous' && i.store !== 'Tous' && <small>{i.store}</small>}</label>
                 <button className="icon-btn" aria-label={`Retirer ${i.name}`} onClick={() => store.mutate({ table: 'shopping_items', type: 'delete', match: { id: i.id } })}><X size={18} /></button>
               </li>))}</ul>
           </section>
         );
       })}
       {done.length > 0 && <div className="finish"><button className="btn primary grow" onClick={finish}>Terminer et saisir le ticket</button></div>}
+      {putAway && <PutAwaySheet items={putAway} onClose={ticket} />}
     </div>
   );
 }

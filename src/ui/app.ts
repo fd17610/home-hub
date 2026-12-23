@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type { Store, State } from '../lib/store';
 import type { Expense, Household, Id, Member, Month } from '../lib/types';
 
-export type Page = 'accueil' | 'fil' | 'depenses' | 'courses' | 'cartes' | 'bilan' | 'reglages';
+export type Page = 'accueil' | 'fil' | 'depenses' | 'courses' | 'repas' | 'recettes' | 'frigo' | 'cartes' | 'bilan' | 'reglages';
 export interface AddPreset {
   description?: string; category?: string; kind?: 'common' | 'personal';
   amount?: number; paid_by?: Id | null; for_member?: Id | null; date?: string;

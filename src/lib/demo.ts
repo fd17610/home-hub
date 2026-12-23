@@ -1,4 +1,5 @@
 import { addMonths, monthOf, today } from './calc';
+import { addDays, parseIngredients } from './kitchen';
 import type { Backend, Op } from './store';
 import { applyOp } from './store';
 import { emptyData, type Data, type Expense, type Month } from './types';
@@ -75,6 +76,15 @@ export function demoData(): Data {
   msg('m2', 'marie', 'Oui, et j’ai pris de quoi faire samedi', 184);
   msg('m3', 'julien', 'Il manque du lait et des œufs', 42);
   d.recurring = [{ id: 'r1', household_id: hh, description: 'Loyer', category: 'Logement', amount: 1120, kind: 'common', paid_by: null, for_member: null, day: 3, next_month: addMonths(m0, 1), created_at: at(1) }];
+  const recipe = (id: string, name: string, servings: number, text: string, steps = '') => d.recipes.push({ id, household_id: hh, name, servings, ingredients: parseIngredients(text), steps, created_at: at(1) });
+  recipe('q', 'Quiche lorraine', 4, '1 pâte brisée\n200 g de lardons\n3 œufs\n20 cl de crème\n10 cl de lait\nsel', 'Précuire la pâte 10 minutes à 180 °C.\nMélanger œufs, crème et lait, ajouter les lardons dorés.\nVerser et cuire 35 minutes.');
+  recipe('c', 'Colombo de poulet', 4, '800 g de poulet\n3 pommes de terre\n2 courgettes\n1 oignon\n2 c. à soupe de colombo\n20 cl de lait de coco');
+  recipe('p', 'Pâtes à la tomate', 2, '250 g de pâtes\n400 g de tomates\n1 oignon\n2 c. à soupe d’huile d’olive');
+  const t = today();
+  const meal = (id: string, n: number, slot: 'midi' | 'soir', recipe_id: string | null, title: string) => d.meals.push({ id, household_id: hh, date: addDays(t, n), slot, recipe_id, title, servings: 2, listed: 0, done: false, created_at: at(1) });
+  meal('k1', 0, 'soir', 'q', 'Quiche lorraine'); meal('k2', 1, 'midi', null, 'Restes'); meal('k3', 1, 'soir', 'c', 'Colombo de poulet');
+  ([['Œufs', 6, '', 'frigo', 9], ['Crème', 20, 'cl', 'frigo', 1], ['Courgettes', 3, '', 'frigo', 2], ['Poulet', 500, 'g', 'congelateur', 60], ['Pâtes', 1, 'kg', 'placard', null]] as const)
+    .forEach(([name, qty, unit, place, n], i) => d.stock_items.push({ id: 'k' + i, household_id: hh, name, qty, unit, place, expires: n === null ? null : addDays(t, n), created_at: at(i) }));
   return d;
 }
 

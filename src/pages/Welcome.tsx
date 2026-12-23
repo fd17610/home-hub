@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { Member } from '../lib/types';
+import logo from '../logo.webp';
 import { COLORS } from '../ui/MemberSheet';
 import { Choice, Field } from '../ui/kit';
 
 const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
-  <main className="welcome"><div><p className="brand">Home Hub</p><h1>{title}</h1>{children}</div></main>
+  <main className="welcome"><div><img className="logo-full" src={logo} width={132} height={132} alt="Home Hub" /><h1>{title}</h1>{children}</div></main>
 );
 const message = (m: string) =>
   /invalid login/i.test(m) ? 'Adresse ou mot de passe incorrect.'

@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => (mode === 'demo' ? {
     manifest: {
       id: BASE, name: 'Home Hub', short_name: 'Home Hub', lang: 'fr', start_url: BASE, scope: BASE, display: 'standalone',
       background_color: '#ffffff', theme_color: '#12403a',
-      description: 'Compte commun, dépenses, courses et cartes de fidélité du foyer',
+      description: 'Dépenses, courses, repas, frigo et cartes de fidélité du foyer',
       icons: [
         { src: BASE + 'icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: BASE + 'icon-512.png', sizes: '512x512', type: 'image/png' },

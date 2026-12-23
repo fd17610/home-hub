@@ -36,6 +36,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/20261223190000_widget_ajout.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261223200000_widget_fil.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261223210000_widget_direct.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261223230000_cuisine.sql', 'utf8'));
   hh = (await as<{ id: string }>(A, `select public.create_household('Nous') id`))[0].id;
   other = (await as<{ id: string }>(X, `select public.create_household('Autres') id`))[0].id;
   ma = (await as<{ id: string }>(A, `insert into members (household_id, user_id, name) values ($1, $2, 'A') returning id`, [hh, A]))[0].id;
@@ -275,5 +276,32 @@ describe('ajout depuis le widget', () => {
     expect(await as(A, 'select joint_account j from households')).toEqual([{ j: false }]);
     await as(B, 'update households set joint_account = true');
     expect(await as(A, 'select joint_account j from households')).toEqual([{ j: true }]);
+  });
+});
+
+describe('cuisine', () => {
+  it('le foyer partage recettes, repas et frigo, les autres non', async () => {
+    const [r] = await as<{ id: string }>(A, `insert into recipes (household_id, name, ingredients) values ($1, 'Quiche', '[{"name":"Œufs","qty":3,"unit":""},{"name":"Sel","qty":null,"unit":""}]') returning id`, [hh]);
+    await as(B, `insert into meals (household_id, date, slot, recipe_id, title) values ($1, $2, 'soir', $3, 'Quiche')`, [hh, today(), r.id]);
+    await as(B, `insert into stock_items (household_id, name, qty) values ($1, 'Œufs', 6)`, [hh]);
+    await as(A, `insert into shopping_items (household_id, name, qty, unit) values ($1, 'Farine', 0.5, 'kg')`, [hh]);
+    for (const t of ['recipes', 'meals', 'stock_items']) { expect(await as(A, `select * from ${t}`), t).toHaveLength(1); expect(await as(X, `select * from ${t}`), t).toHaveLength(0); }
+    await expect(as(X, `insert into meals (household_id, date, slot, recipe_id, title) values ($1, now(), 'midi', $2, 'x')`, [other, r.id])).rejects.toThrow(/foreign key/);
+    await expect(as(X, `insert into stock_items (household_id, name) values ($1, 'x')`, [hh])).rejects.toThrow(/row-level security/);
+    await as(A, 'delete from recipes');
+    expect(await as(A, 'select recipe_id, title from meals')).toEqual([{ recipe_id: null, title: 'Quiche' }]);
+  });
+  it('refuse des ingrédients mal formés', async () => {
+    for (const bad of ['{}', '[1]', '[{"name":"","qty":1,"unit":""}]', '[{"name":"a","qty":"1","unit":""}]', '[{"name":"a","qty":1}]', '[{"name":"a","unit":""}]'])
+      await expect(as(A, `insert into recipes (household_id, name, ingredients) values ($1, 'x', $2::jsonb)`, [hh, bad]), bad).rejects.toThrow(/check constraint/);
+  });
+  it('prévient une fois par foyer des produits à finir', async () => {
+    await db.exec(`delete from stock_items; delete from net.sent;`);
+    for (const [n, d, p] of [['Crème', '2026-05-10', 'frigo'], ['Lait', '2026-05-11', 'frigo'], ['Riz', '2026-05-12', 'placard'], ['Glace', '2026-05-10', 'congelateur'], ['Vieux', '2026-05-09', 'frigo']])
+      await as(A, 'insert into stock_items (household_id, name, expires, place) values ($1,$2,$3,$4)', [hh, n, d, p]);
+    await db.query(`select notify_expiring('2026-05-10')`);
+    const sent = (await db.query<{ body: Record<string, string> }>('select body from net.sent')).rows.map(x => x.body);
+    expect(sent).toEqual([{ household: hh, tag: 'frigo', title: '2 produits à finir vite', body: 'Crème, Lait' }]);
+    await expect(as(A, 'select notify_expiring()')).rejects.toThrow(/permission denied/);
   });
 });

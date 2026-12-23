@@ -1,6 +1,6 @@
 # Home Hub
 
-Application web du foyer : compte commun réparti selon les revenus, dépenses, remboursements, liste de courses et cartes de fidélité. Elle s'installe sur le téléphone et fonctionne sans réseau.
+Application web du foyer : compte commun réparti selon les revenus, dépenses, remboursements, liste de courses, planning des repas, recettes, frigo et cartes de fidélité. Elle s'installe sur le téléphone et fonctionne sans réseau.
 
 ## Comment les calculs sont faits
 
@@ -15,6 +15,13 @@ Application web du foyer : compte commun réparti selon les revenus, dépenses, 
 - **Fil** : messages et dépenses du foyer au même endroit. Un texte qui ressemble à une dépense est proposé comme telle.
 - **Dépenses récurrentes** : ajoutées chaque matin par la base (`run_recurring`, tâche pg_cron). Un mois clôturé est passé.
 - **Notifications** : la base appelle la fonction `notifier` à chaque message ou dépense ; à activer sur chaque téléphone.
+
+## Repas, recettes et frigo
+
+- **Recettes** : un ingrédient par ligne (`200 g de farine`, `3 œufs`, `sel`). Les quantités suivent le nombre de personnes.
+- **Planning** : midi et soir, avec une recette ou un texte libre. « Créer la liste de courses » additionne les ingrédients, retire les réserves et ce qui est déjà dans la liste, puis montre le résultat avant de l'ajouter.
+- **Frigo** : frigo, congélateur et placard, avec quantités et dates. « C'est cuisiné » retire les ingrédients du repas ; la fin des courses propose d'y ranger les achats. Chaque jour à 12 h UTC, `notify_expiring` prévient de ce qui se périme le jour même ou le lendemain.
+- Règles dans `src/lib/kitchen.ts`.
 
 ## Mise en ligne
 
@@ -34,7 +41,7 @@ Ajouter `apps-script/ExportBudget.gs` au projet Apps Script, exécuter `exporter
 
 ## Widget Android
 
-Il montre les derniers échanges et ouvre deux petites fenêtres : ajouter un paiement, écrire dans le fil. La base le réveille à chaque changement par les services Google du téléphone (Web Push, table `widget_push`), avec une mise à jour toutes les 15 minutes en secours. Il utilise les fonctions `widget_form`, `widget_subscribe`, `widget_add_expense` et `widget_send_message`. L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
+Il montre les derniers échanges et ouvre deux petites fenêtres : ajouter un paiement, écrire dans le fil. La base le réveille à chaque changement par les services Google du téléphone (Web Push, table `widget_push`), avec une mise à jour toutes les 15 minutes environ en secours. Il utilise les fonctions `widget_form`, `widget_subscribe`, `widget_add_expense` et `widget_send_message`. L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
 
 ## Développement
 

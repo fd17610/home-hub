@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { CloudOff, CreditCard, House, MessageSquare, Plus, ReceiptText, Scale, Settings as Gear, ShoppingBasket } from 'lucide-react';
+import { BookOpen, CalendarDays, CloudOff, CreditCard, House, MessageSquare, Plus, ReceiptText, Refrigerator, Scale, Settings as Gear, ShoppingBasket } from 'lucide-react';
 import { monthOf, today } from './lib/calc';
 import { DEMO_HOUSEHOLD, DemoBackend, demoData } from './lib/demo';
 import { supabase } from './lib/env';
@@ -9,21 +9,29 @@ import { Balance } from './pages/Balance';
 import { Cards } from './pages/Cards';
 import { Expenses } from './pages/Expenses';
 import { Feed } from './pages/Feed';
+import { Fridge } from './pages/Fridge';
 import { Home } from './pages/Home';
+import { Meals } from './pages/Meals';
+import { Recipes } from './pages/Recipes';
 import { Settings } from './pages/Settings';
 import { Shopping } from './pages/Shopping';
 import { Auth, NewPassword, Onboarding } from './pages/Welcome';
 import { disablePush, syncPush } from './lib/push';
 import type { Expense } from './lib/types';
 import { Ctx, type AddPreset, type Page } from './ui/app';
+import { Logo } from './ui/Logo';
 import { ExpenseSheet } from './ui/ExpenseSheet';
 import { QuickSheet } from './ui/QuickSheet';
 
 const NAV = [
   { p: 'accueil', l: 'Accueil', I: House }, { p: 'fil', l: 'Fil', I: MessageSquare }, { p: 'depenses', l: 'Dépenses', I: ReceiptText },
-  { p: 'courses', l: 'Courses', I: ShoppingBasket }, { p: 'cartes', l: 'Cartes', I: CreditCard },
+  { p: 'courses', l: 'Courses', I: ShoppingBasket },
+  { p: 'repas', l: 'Repas', I: CalendarDays }, { p: 'recettes', l: 'Recettes', I: BookOpen }, { p: 'frigo', l: 'Frigo', I: Refrigerator },
+  { p: 'cartes', l: 'Cartes', I: CreditCard },
   { p: 'bilan', l: 'Bilan', I: Scale }, { p: 'reglages', l: 'Réglages', I: Gear },
 ] as const;
+/** Sur téléphone, ces pages se trouvent sous l'onglet Courses. */
+const KITCHEN: Page[] = ['repas', 'recettes', 'frigo'];
 const pageFromHash = (): Page => NAV.find(n => '#' + n.p === location.hash)?.p ?? 'accueil';
 
 function Shell({ store, userId, demo, signOut }: { store: Store; userId: string; demo: boolean; signOut: () => void }) {
@@ -64,20 +72,20 @@ function Shell({ store, userId, demo, signOut }: { store: Store; userId: string;
   if (!state.ready || !household) return <p className="loading" role="status">{state.online ? 'Chargement de vos comptes' : 'Pas de connexion. Vos comptes s’afficheront dès le retour du réseau.'}</p>;
   const me = state.data.members.find(m => m.user_id === userId) ?? null;
   const todo = state.data.shopping_items.filter(i => !i.archived && !i.checked).length;
-  const P = { accueil: Home, fil: Feed, depenses: Expenses, courses: Shopping, cartes: Cards, bilan: Balance, reglages: Settings }[page];
+  const P = { accueil: Home, fil: Feed, depenses: Expenses, courses: Shopping, repas: Meals, recettes: Recipes, frigo: Fridge, cartes: Cards, bilan: Balance, reglages: Settings }[page];
   return (
     <Ctx.Provider value={{ store, state, household, me, userId, demo, month, setMonth, page, go, addExpense: p => (p ? setAdding(p) : setQuick('common')), toast: setToast, replyTo, discuss: e => { setReplyTo(e); if (e) go('fil'); }, signOut }}>
       <div className="app">
         <nav className="nav" aria-label="Navigation">
-          <p className="brand">Home Hub</p>
+          <p className="brand"><Logo size={42} />Home Hub</p>
           {NAV.map(({ p, l, I }) => (
-            <a key={p} href={'#' + p} className={'nav-' + p} aria-current={page === p ? 'page' : undefined}><I size={22} strokeWidth={1.8} /><span>{l}</span>{p === 'courses' && todo > 0 && <em>{todo}</em>}{p === 'fil' && unread > 0 && <em>{unread}</em>}</a>
+            <a key={p} href={'#' + p} className={'nav-' + p + (p === 'courses' && KITCHEN.includes(page) ? ' within' : '')} aria-current={page === p ? 'page' : undefined}><I size={22} strokeWidth={1.8} /><span>{l}</span>{p === 'courses' && todo > 0 && <em>{todo}</em>}{p === 'fil' && unread > 0 && <em>{unread}</em>}</a>
           ))}
           <button className="add" onClick={() => setQuick('common')}><Plus size={24} /><span>Ajouter</span></button>
         </nav>
         <main>
           <div className="topbar">
-            <span className="brand">Home Hub</span>
+            <span className="brand"><Logo />Home Hub</span>
             <a className="icon-btn" href="#fil" aria-label={unread ? `Fil, ${unread} non lu${unread > 1 ? 's' : ''}` : 'Fil'} aria-current={page === 'fil' ? 'page' : undefined}><MessageSquare size={20} />{unread > 0 && <em>{unread}</em>}</a>
             <a className="icon-btn" href="#bilan" aria-label="Bilan"><Scale size={20} /></a><a className="icon-btn" href="#reglages" aria-label="Réglages"><Gear size={20} /></a>
           </div>

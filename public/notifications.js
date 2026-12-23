@@ -13,7 +13,7 @@ self.addEventListener('push', e => {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {
-    const url = self.registration.scope + '#fil';
+    const url = self.registration.scope + (e.notification.tag === 'frigo' ? '#frigo' : '#fil');
     const open = await self.clients.matchAll({ type: 'window' });
     if (open[0]) { await open[0].focus(); return open[0].navigate(url).catch(() => undefined); }
     return self.clients.openWindow(url);

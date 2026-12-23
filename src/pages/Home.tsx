@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ArrowRight, Check, Pencil } from 'lucide-react';
 import { addMonths, byCategory, computeMonth, monthsWithData, today, type Line } from '../lib/calc';
+import { expiring, expiryLabel } from '../lib/kitchen';
 import { money, moneyShort, monthLabel, monthShort, percent } from '../lib/format';
 import type { Expense } from '../lib/types';
 import { useApp } from '../ui/app';
@@ -29,6 +30,10 @@ export function Home() {
   const maxTrend = Math.max(1, ...trend.map(t => t.total));
   const recent = [...r.expenses].sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)).slice(0, 5);
   const sharing = r.lines.filter(l => l.ratio > 0);
+
+  const now = today();
+  const meals = d.meals.filter(m => m.date === now && !m.done).sort((a, b) => a.slot.localeCompare(b.slot));
+  const soon = expiring(d.stock_items, now, 1);
 
   const splitBar = (
     <div className="split" role="img" aria-label={sharing.map(l => `${l.member.name} ${percent(l.ratio)}`).join(', ')}>
@@ -115,6 +120,15 @@ export function Home() {
           {unsettledLink}
         </section>
       )}
+
+      {(meals.length > 0 || soon.length > 0) && <section className="block">
+        <h2>Aujourd’hui en cuisine</h2>
+        <ul className="list">
+          {meals.map(m => <li key={m.id}><button className="expense" onClick={() => go('repas')}><span><b>{m.title}</b><small>{m.slot === 'midi' ? 'Ce midi' : 'Ce soir'}, {m.servings} pers.</small></span><ArrowRight size={16} /></button></li>)}
+          {soon.slice(0, 3).map(s => <li key={s.id}><button className="expense" onClick={() => go('frigo')}><span><b>{s.name}</b><small>{expiryLabel(s.expires!, now)}</small></span><ArrowRight size={16} /></button></li>)}
+        </ul>
+        {soon.length > 3 && <button className="link" onClick={() => go('frigo')}>Voir les {soon.length} produits à finir<ArrowRight size={16} /></button>}
+      </section>}
 
       <div className="cols">
         <section className="block">

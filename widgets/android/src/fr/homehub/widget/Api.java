@@ -23,7 +23,7 @@ final class Api {
             h.setConnectTimeout(8000); h.setReadTimeout(8000);
             h.setRequestMethod("POST"); h.setDoOutput(true);
             // Version et état technique du widget, sans donnée personnelle, pour comprendre une panne à distance.
-            h.setRequestProperty("User-Agent", "HomeHubWidget/5 (" + state(c) + ")");
+            h.setRequestProperty("User-Agent", "HomeHubWidget/6 (" + state(c) + ")");
             h.setRequestProperty("apikey", conf.key);
             h.setRequestProperty("Content-Type", "application/json");
             h.getOutputStream().write(args.put("p_token", conf.token).toString().getBytes("UTF-8"));
