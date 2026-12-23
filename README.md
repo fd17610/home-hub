@@ -34,7 +34,7 @@ Ajouter `apps-script/ExportBudget.gs` au projet Apps Script, exécuter `exporter
 
 ## Widget Android
 
-Il montre les derniers échanges et ouvre deux petites fenêtres : ajouter un paiement, écrire dans le fil. Il utilise les fonctions `widget_form`, `widget_add_expense` et `widget_send_message`. L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
+Il montre les derniers échanges et ouvre deux petites fenêtres : ajouter un paiement, écrire dans le fil. La base le réveille à chaque changement par les services Google du téléphone (Web Push, table `widget_push`), avec une mise à jour toutes les 15 minutes en secours. Il utilise les fonctions `widget_form`, `widget_subscribe`, `widget_add_expense` et `widget_send_message`. L'application propose le fichier `home-hub-widget.apk` dans Réglages > Widget. Son code est dans `widgets/android` et se compile avec `build.sh`. La clé de signature n'est pas dans ce dépôt.
 
 ## Développement
 

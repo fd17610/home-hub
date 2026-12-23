@@ -30,7 +30,7 @@ public class ConfigActivity extends Activity {
         final TextView info = new TextView(this);
         info.setTextSize(16);
         info.setText(known
-            ? "Le widget est déjà relié. Colle un nouveau code pour le remplacer, ou laisse le champ vide pour garder l’actuel."
+            ? "Le widget est déjà relié. " + (Push.active(this) ? "Les messages y arrivent aussitôt." : "Les messages y arrivent toutes les 15 minutes environ.") + "\n\nColle un nouveau code pour le remplacer, ou laisse le champ vide pour garder l’actuel."
             : "Dans Home Hub, ouvre Réglages > Widget, crée le code et copie-le. Colle-le ensuite ici.");
         final EditText field = new EditText(this);
         field.setHint("Code du widget");

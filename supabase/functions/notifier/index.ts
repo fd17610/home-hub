@@ -19,7 +19,7 @@ const rest = async (path: string, method = 'GET', body?: unknown) => {
 };
 
 interface Config { hook_secret: string; public_key: string | null; private_jwk: JsonWebKey | null }
-interface Payload { setup?: boolean; household: string; except?: string | null; only?: string; title: string; body: string; tag?: string }
+interface Payload { setup?: boolean; /** le fil a changé, sans rien à annoncer */ silent?: boolean; household: string; except?: string | null; only?: string; title: string; body: string; tag?: string }
 
 Deno.serve(async req => {
   const [c] = await rest('push_config?select=hook_secret,public_key,private_jwk') as Config[];
@@ -38,17 +38,23 @@ Deno.serve(async req => {
 
   const id = encodeURIComponent;
   const who = p.only ? `&user_id=eq.${id(p.only)}` : p.except ? `&user_id=neq.${id(p.except)}` : '';
-  const subs = await rest(`push_subscriptions?select=endpoint,p256dh,auth&household_id=eq.${id(p.household)}${who}`) as Subscription[];
+  const subs = p.silent ? [] : await rest(`push_subscriptions?select=endpoint,p256dh,auth&household_id=eq.${id(p.household)}${who}`) as Subscription[];
+  // Tous les widgets du foyer, y compris celui de la personne qui vient d'écrire.
+  const widgets = p.only ? [] : await rest(`widget_push?select=endpoint&household_id=eq.${id(p.household)}`) as { endpoint: string }[];
   const vapid = { publicKey: c.public_key, privateJwk: c.private_jwk, subject: 'https://fd17610.github.io/home-hub/' };
   const text = JSON.stringify({ title: p.title, body: p.body, tag: p.tag });
-  const statuses = await Promise.all(subs.map(async s => {
+  const push = async (table: string, s: { endpoint: string }, body: string | null, topic?: string) => {
     try {
-      const r = await send(s, text, vapid);
+      const r = await send(s, body, vapid, topic);
       // Abonnement expiré ou retiré par la personne : on l'oublie.
-      if (r.status === 404 || r.status === 410) await rest(`push_subscriptions?endpoint=eq.${id(s.endpoint)}`, 'DELETE');
+      if (r.status === 404 || r.status === 410) await rest(`${table}?endpoint=eq.${id(s.endpoint)}`, 'DELETE');
       else if (!r.ok) console.error('Refus du service de notification', r.status, await r.text());
       return r.status;
     } catch (e) { console.error(e); return 0; }
-  }));
-  return Response.json({ statuses });
+  };
+  const [statuses, woken] = await Promise.all([
+    Promise.all(subs.map(s => push('push_subscriptions', s, text))),
+    Promise.all(widgets.map(s => push('widget_push', s, null, 'fil'))),
+  ]);
+  return Response.json({ statuses, widgets: woken });
 });

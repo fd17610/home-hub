@@ -46,12 +46,14 @@ export async function vapidHeader(endpoint: string, publicKey: string, privateJw
   return `vapid t=${data}.${b64(sig)}, k=${publicKey}`;
 }
 
-export async function send(sub: Subscription, text: string, vapid: { publicKey: string; privateJwk: JsonWebKey; subject: string }) {
+/** Sans texte, l'envoi réveille seulement l'appareil ; `topic` ne garde que le dernier s'il est éteint. */
+export async function send(sub: Pick<Subscription, 'endpoint'> & Partial<Subscription>, text: string | null, vapid: { publicKey: string; privateJwk: JsonWebKey; subject: string }, topic?: string) {
   return fetch(sub.endpoint, {
-    method: 'POST', body: await encrypt(sub, text),
+    method: 'POST', body: text === null ? new Uint8Array(0) : await encrypt(sub as Subscription, text),
     headers: {
       Authorization: await vapidHeader(sub.endpoint, vapid.publicKey, vapid.privateJwk, vapid.subject),
-      'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high',
+      ...(text === null ? {} : { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream' }),
+      ...(topic ? { Topic: topic } : {}), TTL: '86400', Urgency: 'high',
     },
   });
 }

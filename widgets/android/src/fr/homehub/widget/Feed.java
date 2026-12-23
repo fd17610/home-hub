@@ -51,9 +51,10 @@ final class Feed {
     /** À appeler hors de l'écran principal. Renvoie les données fraîches et les garde pour la prochaine ouverture. */
     static String fetch(Context c, Config conf) throws Exception {
         String json = Api.call(conf, "widget_form", new JSONObject());
-        new JSONObject(json);
+        String key = new JSONObject(json).optString("push_key");
         Config.prefs(c).edit().putString("form", json).apply();
         HubWidget.draw(c);
+        Push.ensure(c, conf, key);
         return json;
     }
 }

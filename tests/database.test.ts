@@ -35,6 +35,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/20261223170000_fil.sql', 'utf8').replace(/^create extension.*$/gm, ''));
   await db.exec(readFileSync('supabase/migrations/20261223190000_widget_ajout.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261223200000_widget_fil.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261223210000_widget_direct.sql', 'utf8'));
   hh = (await as<{ id: string }>(A, `select public.create_household('Nous') id`))[0].id;
   other = (await as<{ id: string }>(X, `select public.create_household('Autres') id`))[0].id;
   ma = (await as<{ id: string }>(A, `insert into members (household_id, user_id, name) values ($1, $2, 'A') returning id`, [hh, A]))[0].id;
@@ -62,7 +63,7 @@ describe('accès', () => {
     await expect(as(X, `insert into expenses (household_id, date, amount, kind, paid_by) values ($1, now(), 5, 'common', $2)`, [other, ma])).rejects.toThrow(/foreign key/);
   });
   it('sans connexion, tout est fermé', async () => {
-    for (const t of [...TABLES, 'household_users', 'widget_tokens', 'push_subscriptions', 'push_config']) await expect(as(null, `select * from ${t}`), t).rejects.toThrow(/permission denied/);
+    for (const t of [...TABLES, 'household_users', 'widget_tokens', 'push_subscriptions', 'push_config', 'widget_push']) await expect(as(null, `select * from ${t}`), t).rejects.toThrow(/permission denied/);
     await expect(as(null, `select create_household('x')`)).rejects.toThrow(/permission denied/);
     await expect(as(null, `select split_by_income('${hh}', '${M}', 100)`)).rejects.toThrow(/permission denied/);
   });
@@ -245,6 +246,25 @@ describe('ajout depuis le widget', () => {
     expect(feed.map(e => e.at)).toEqual(feed.map(e => e.at).toSorted((a, b) => a - b));
     await expect(send(t, '  ')).rejects.toThrow(/vide/);
     await expect(send('faux', 'x')).rejects.toThrow(/invalide/);
+  });
+  it('réveille les widgets du foyer quand le fil change', async () => {
+    const url = (n: number) => `https://fcm.googleapis.com/fcm/send/abc:APA91_${n}`;
+    const t = (await as<{ t: string }>(A, 'select create_widget_token($1) t', [hh]))[0].t;
+    const silent = async () => { const r = (await db.query<{ body: Record<string, unknown> }>('select body from net.sent')).rows; await db.exec('delete from net.sent'); return r.filter(x => x.body.silent).map(x => x.body.household); };
+    await silent();
+    await as(A, `update expenses set amount = 6 where id = $1`, [id(3)]);
+    expect(await silent()).toEqual([]);
+    for (let n = 1; n <= 7; n++) await as(null, 'select widget_subscribe($1,$2)', [t, url(n)]);
+    expect((await db.query('select 1 from widget_push')).rows).toHaveLength(5);
+    expect((await db.query('select 1 from widget_push where endpoint = $1', [url(7)])).rows).toHaveLength(1);
+    await as(A, `update expenses set amount = 7 where id = $1`, [id(3)]);
+    await as(A, `delete from expenses where id = $1`, [id(3)]);
+    await as(A, `delete from messages where id = $1`, [id(7)]);
+    await db.query(`insert into expenses (household_id,date,amount,kind) values ($1,current_date,1,'common')`, [hh]);
+    expect(await silent()).toEqual([hh, hh, hh, hh]);
+    await expect(as(null, 'select widget_subscribe($1,$2)', [t, 'https://exemple.fr/x'])).rejects.toThrow(/check constraint/);
+    await expect(as(null, 'select widget_subscribe($1,$2)', ['faux', url(1)])).rejects.toThrow(/invalide/);
+    await expect(as(A, 'select * from widget_push')).rejects.toThrow(/permission denied/);
   });
   it('refuse un jeton faux et l’accès aux fonctions internes', async () => {
     await expect(as(null, `select widget_form('faux')`)).rejects.toThrow(/invalide/);

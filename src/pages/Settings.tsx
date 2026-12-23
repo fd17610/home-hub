@@ -84,7 +84,7 @@ export function Settings() {
       </section>}
 
       {!demo && <section className="block"><h2>Widget</h2>
-        <p>Vos derniers échanges sur l’écran d’accueil, avec de quoi répondre ou ajouter un paiement sans passer par l’application. Il s’actualise toutes les 30 minutes et à chaque ouverture.</p>
+        <p>Vos derniers échanges sur l’écran d’accueil, avec de quoi répondre ou ajouter un paiement sans passer par l’application. Il se met à jour dès qu’un message ou un paiement arrive.</p>
         <ol className="steps">
           <li><a className="link" href={import.meta.env.BASE_URL + 'home-hub-widget.apk'} download>Télécharger le widget Android</a> puis ouvrez le fichier. Android demande une fois d’autoriser l’installation. Si vous avez déjà le widget, il se met à jour et garde son code : arrêtez-vous là.</li>
           <li>Créez le code ci-dessous et copiez-le.</li>

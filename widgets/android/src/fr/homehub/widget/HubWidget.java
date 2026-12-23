@@ -24,6 +24,7 @@ public class HubWidget extends AppWidgetProvider {
         for (int id : ids) draw(c, m, id);
         final Config conf = Config.load(c);
         if (conf == null) return;
+        RefreshJob.schedule(c);
         final BroadcastReceiver.PendingResult pending = goAsync();
         new Thread(new Runnable() {
             @Override public void run() {
@@ -32,6 +33,8 @@ public class HubWidget extends AppWidgetProvider {
             }
         }).start();
     }
+
+    @Override public void onDisabled(Context c) { RefreshJob.cancel(c); }
 
     @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) { draw(c, m, id); }
 
