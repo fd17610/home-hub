@@ -11,9 +11,9 @@ Application web du foyer : compte commun réparti selon les revenus, dépenses, 
 
 ## Mise en ligne
 
-1. **Supabase** : créer un projet (région Europe), puis exécuter `supabase/migrations/20261223000000_init.sql` dans l'éditeur SQL.
-2. **GitHub Pages** : dans *Settings > Pages*, choisir *GitHub Actions* comme source. Chaque envoi sur `main` lance les tests puis met l'application en ligne. Le dépôt doit rester public avec un compte GitHub gratuit.
-3. **Connexion à la base** : copier `.env.example` en `.env.production`, y mettre l'adresse du projet et la clé *publishable*, puis envoyer ce fichier dans le dépôt. Ces deux valeurs sont publiques par nature.
+1. **Supabase** (fait) : projet « Home Hub » à Paris, créé avec `supabase/migrations/20261223000000_init.sql`.
+2. **Connexion à la base** (fait) : `.env.production` contient l'adresse du projet et la clé *publishable*, publiques par nature.
+3. **GitHub Pages** : dans *Settings > Pages*, choisir *GitHub Actions* comme source. Chaque envoi sur `main` lance les tests puis met l'application en ligne. Le dépôt doit rester public avec un compte GitHub gratuit.
 4. **Supabase > Authentication > URL Configuration** : mettre `https://fd17610.github.io/home-hub/` dans *Site URL* et *Redirect URLs*.
 5. Ouvrir l'adresse sur chaque téléphone, puis menu de Chrome > Ajouter à l'écran d'accueil > Installer.
 6. La première personne crée le foyer. L'autre crée son compte et le rejoint avec le code affiché dans Réglages.

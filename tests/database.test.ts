@@ -96,6 +96,8 @@ describe('widget', () => {
     await expect(as(null, `select widget_summary('faux')`)).rejects.toThrow(/invalide/);
     const t1 = (await as<{ t: string }>(A, 'select create_widget_token($1) t', [hh]))[0].t;
     await as(A, 'select create_widget_token($1)', [hh]);
+    await expect(as(A, 'select create_widget_token($1, $2)', [hh, 'Mars/Base'])).rejects.toThrow(/time zone/);
+    await as(A, 'select create_widget_token($1, $2)', [hh, 'America/New_York']);
     await expect(as(null, 'select widget_summary($1)', [t1])).rejects.toThrow(/invalide/);
   });
 });

@@ -40,7 +40,9 @@ export function Settings() {
     catch (e) { setMsg(e instanceof SyntaxError ? 'Ce fichier n’est pas un export JSON.' : (e as Error).message); }
   };
   const makeWidget = async () => {
-    const { data, error } = await supabase!.rpc('create_widget_token', { p_household: household.id });
+    const { data, error } = await supabase!.rpc('create_widget_token', {
+      p_household: household.id, p_time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
     if (error) { setMsg('Le code du widget n’a pas pu être créé. Vérifiez la connexion et réessayez.'); return; }
     setWidget(btoa(JSON.stringify({ u: SUPABASE_URL, k: SUPABASE_KEY, t: data, a: appUrl })));
   };

@@ -137,6 +137,7 @@ create table public.widget_tokens (
   user_id uuid not null references auth.users on delete cascade,
   household_id uuid not null references public.households on delete cascade,
   token_hash bytea not null unique,
+  time_zone text not null default 'Europe/Paris', -- pour changer de mois à l'heure locale
   created_at timestamptz not null default now(),
   primary key (user_id, household_id)
 );
@@ -255,17 +256,18 @@ begin
 end $$;
 
 -- ─── Widget ─────────────────────────────────────────────────
-create function public.create_widget_token(p_household uuid) returns text
+create function public.create_widget_token(p_household uuid, p_time_zone text default 'Europe/Paris') returns text
 language plpgsql security definer set search_path = '' as $$
 declare tok text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
 begin
   if not public.is_household_user(p_household) then
     raise exception 'Accès refusé' using errcode = '42501';
   end if;
-  insert into public.widget_tokens (user_id, household_id, token_hash)
-    values (auth.uid(), p_household, sha256(convert_to(tok, 'UTF8')))
+  perform now() at time zone p_time_zone; -- refuse un fuseau inconnu
+  insert into public.widget_tokens (user_id, household_id, token_hash, time_zone)
+    values (auth.uid(), p_household, sha256(convert_to(tok, 'UTF8')), p_time_zone)
     on conflict (user_id, household_id)
-    do update set token_hash = excluded.token_hash, created_at = now();
+    do update set token_hash = excluded.token_hash, time_zone = excluded.time_zone, created_at = now();
   return tok;
 end $$;
 
@@ -298,11 +300,11 @@ create function public.widget_summary(p_token text) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare
   hh uuid; me uuid;
-  m date := date_trunc('month', now() at time zone 'Europe/Paris')::date;
+  m date;
   target numeric; common_all numeric; common_members numeric;
   balance bigint; due bigint; todo int; next_items jsonb;
 begin
-  select t.household_id, mb.id into hh, me
+  select t.household_id, mb.id, date_trunc('month', now() at time zone t.time_zone)::date into hh, me, m
     from public.widget_tokens t
     -- un jeton cesse de fonctionner si la personne quitte le foyer
     join public.household_users hu on hu.household_id = t.household_id and hu.user_id = t.user_id
@@ -352,7 +354,7 @@ end $$;
 -- Supabase accorde l'exécution à tous par défaut : on ne laisse que le nécessaire.
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.is_household_user(uuid), public.create_household(text),
-  public.join_household(text), public.renew_invite_code(uuid), public.create_widget_token(uuid)
+  public.join_household(text), public.renew_invite_code(uuid), public.create_widget_token(uuid, text)
   to authenticated;
 grant execute on function public.widget_summary(text) to anon, authenticated;
 
