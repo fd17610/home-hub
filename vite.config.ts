@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => (mode === 'demo' ? {
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
     includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-    workbox: { importScripts: ['notifications.js'], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['notifications.js'], ignoreURLParametersMatching: [/^action$/], navigateFallbackDenylist: [/\.apk$/] },
+    workbox: { importScripts: ['notifications.js'], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], globIgnores: ['notifications.js'], ignoreURLParametersMatching: [/^(action|titre|texte|lien)$/], navigateFallbackDenylist: [/\.apk$/] },
     manifest: {
       id: BASE, name: 'Home Hub', short_name: 'Home Hub', lang: 'fr', start_url: BASE, scope: BASE, display: 'standalone',
       background_color: '#ffffff', theme_color: '#12403a',
@@ -30,6 +30,8 @@ export default defineConfig(({ mode }) => (mode === 'demo' ? {
         { src: BASE + 'icon-512.png', sizes: '512x512', type: 'image/png' },
         { src: BASE + 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
+      // « Partager » depuis le navigateur du téléphone : la page de recette s'ouvre déjà remplie.
+      share_target: { action: BASE, method: 'GET', enctype: 'application/x-www-form-urlencoded', params: { title: 'titre', text: 'texte', url: 'lien' } },
       shortcuts: [
         { name: 'Achat commun', url: BASE + '?action=commun', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },
         { name: 'Écrire dans le fil', url: BASE + '#fil', icons: [{ src: BASE + 'icon-192.png', sizes: '192x192' }] },

@@ -3,4 +3,6 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/hanken-grotesk';
 import './style.css';
 import { App } from './App';
+import { readShared } from './lib/recipeLink';
+readShared();
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);

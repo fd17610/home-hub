@@ -208,6 +208,7 @@ main > .page.feed { min-height: calc(100dvh - 56px); display: flex; flex-directi
 .meal.none { justify-content: flex-start; gap: 6px; color: var(--muted); } .meal:hover b, .meal.none:hover { text-decoration: underline; text-underline-offset: 3px; }
 .stepper { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 1px; font-weight: 560; }
 .ingredients li { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; } .ingredients span { display: grid; } .ingredients small { color: var(--muted); }
+.prose a { color: var(--brand); }
 .prose { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 4px; }
 .soon { background: var(--soft); border-radius: 12px; padding: 14px 6px 4px 14px; }
 .stock { display: flex; align-items: center; gap: 4px; } .stock .expense { flex: 1; }

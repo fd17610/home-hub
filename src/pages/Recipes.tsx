@@ -3,6 +3,7 @@ import { Plus, Search } from 'lucide-react';
 import { today } from '../lib/calc';
 import { BASE_RECIPES } from '../lib/baseRecipes';
 import { productKey } from '../lib/kitchen';
+import { clearShared, sharedLink } from '../lib/recipeLink';
 import type { Recipe } from '../lib/types';
 import { useApp } from '../ui/app';
 import { Empty, KitchenTabs } from '../ui/kit';
@@ -13,7 +14,7 @@ export function Recipes() {
   const { state } = useApp();
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<Recipe | null>(null);
-  const [form, setForm] = useState<Recipe | 'new' | null>(null);
+  const [form, setForm] = useState<Recipe | 'new' | null>(() => (sharedLink() ? 'new' : null));
   const [plan, setPlan] = useState<MealDraft | null>(null);
   const k = productKey(q), all = state.data.recipes;
   // On cherche aussi par ingrédient : « poulet » trouve le colombo.
@@ -34,7 +35,7 @@ export function Recipes() {
       {base.length > 0 && <details className="base" open={!all.length || undefined}><summary>Recettes proposées ({base.length})</summary>
         <ul className="list">{base.map(r => <li key={r.id}><button className="expense" onClick={() => setOpen(r)}><span><b>{r.name}</b><small>{r.ingredients.slice(0, 4).map(i => i.name).join(', ')}{r.ingredients.length > 4 && '…'}</small></span></button></li>)}</ul></details>}
       {open && <RecipeView recipe={open} onClose={() => setOpen(null)} onEdit={open.household_id ? () => { setForm(open); setOpen(null); } : undefined} onPlan={servings => { setPlan({ date: today(), slot: 'soir', recipe: open, servings }); setOpen(null); }} />}
-      {form && <RecipeForm recipe={form === 'new' ? undefined : form} onClose={() => setForm(null)} />}
+      {form && <RecipeForm recipe={form === 'new' ? undefined : form} link={form === 'new' ? sharedLink() : null} onClose={() => { clearShared(); setForm(null); }} />}
       {plan && <MealSheet draft={plan} onClose={() => setPlan(null)} />}
     </div>
   );
