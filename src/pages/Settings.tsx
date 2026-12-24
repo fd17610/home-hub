@@ -3,6 +3,7 @@ import { Bell, Copy, LogOut, Plus, Upload } from 'lucide-react';
 import { addMonths, incomeOf, monthOf, today, toCents } from '../lib/calc';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from '../lib/env';
 import { money, monthLabel } from '../lib/format';
+import { ALERT_DAYS, alertLabel } from '../lib/kitchen';
 import { planImport, type SheetExport } from '../lib/import';
 import type { Member } from '../lib/types';
 import { useApp } from '../ui/app';
@@ -34,6 +35,8 @@ export function Settings() {
   const push = usePush();
   const copy = (s: string) => navigator.clipboard.writeText(s).then(() => toast('Copié'), () => toast('Copie refusée par le navigateur'));
   const saveHousehold = (p: Partial<typeof household>) => { store.mutate({ table: 'households', type: 'upsert', rows: [{ ...household, ...p }] }); toast('Réglages enregistrés'); };
+  // L'heure choisie est celle de ce téléphone.
+  const saveAlert = (p: Partial<typeof household>) => saveHousehold({ ...p, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
 
   const pick = async (f?: File) => {
     if (!f) return;
@@ -82,6 +85,16 @@ export function Settings() {
         {push.status === 'on' ? <div className="actions"><button className="btn" onClick={push.test}><Bell size={16} />Envoyer un essai</button><button className="btn" disabled={push.busy} onClick={push.disable}>Désactiver</button></div>
           : push.status === 'off' && <button className="btn primary" disabled={push.busy} onClick={push.enable}><Bell size={16} />Activer sur ce téléphone</button>}
       </section>}
+
+      <section className="block"><h2>Alerte du frigo</h2>
+        <p>{alertLabel(household) ? `Une notification vous prévient ${alertLabel(household)} quand un produit arrive à sa date. Elle concerne tout le foyer.` : 'Aucune notification n’est envoyée quand un produit arrive à sa date.'}</p>
+        <div className="two">
+          <Field label="Quand"><select value={household.alert_hour === null ? '' : household.alert_days ?? 1} onChange={e => saveAlert(e.target.value === '' ? { alert_hour: null } : { alert_days: Number(e.target.value), alert_hour: household.alert_hour ?? 18 })}>
+            {ALERT_DAYS.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}<option value="">Jamais</option></select></Field>
+          {household.alert_hour !== null && <Field label="Heure"><select value={household.alert_hour ?? 18} onChange={e => saveAlert({ alert_hour: Number(e.target.value) })}>{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{h} h</option>)}</select></Field>}
+        </div>
+        {household.alert_hour !== null && push.status === 'off' && <p className="field-hint">Activez aussi les notifications sur ce téléphone, juste au-dessus.</p>}
+      </section>
 
       {!demo && <section className="block"><h2>Widget</h2>
         <p>Vos derniers échanges sur l’écran d’accueil, avec de quoi répondre ou ajouter un paiement sans passer par l’application. Il se met à jour dès qu’un message ou un paiement arrive.</p>

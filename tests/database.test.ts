@@ -30,6 +30,7 @@ beforeAll(async () => {
     create schema net; create schema cron; create table net.sent (url text, body jsonb, headers jsonb);
     create function net.http_post(url text, body jsonb, headers jsonb) returns bigint language sql as $$ insert into net.sent values ($1, $2, $3); select 1::bigint $$;
     create function cron.schedule(text, text, text) returns bigint language sql as $$ select 1::bigint $$;
+    create function cron.unschedule(text) returns boolean language sql as $$ select true $$;
     insert into auth.users values ('${A}'), ('${B}'), ('${X}');`);
   await db.exec(readFileSync('supabase/migrations/20261223000000_init.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261223170000_fil.sql', 'utf8').replace(/^create extension.*$/gm, ''));
@@ -37,6 +38,7 @@ beforeAll(async () => {
   await db.exec(readFileSync('supabase/migrations/20261223200000_widget_fil.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261223210000_widget_direct.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261223230000_cuisine.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261224040000_alerte_frigo.sql', 'utf8'));
   hh = (await as<{ id: string }>(A, `select public.create_household('Nous') id`))[0].id;
   other = (await as<{ id: string }>(X, `select public.create_household('Autres') id`))[0].id;
   ma = (await as<{ id: string }>(A, `insert into members (household_id, user_id, name) values ($1, $2, 'A') returning id`, [hh, A]))[0].id;
@@ -295,13 +297,23 @@ describe('cuisine', () => {
     for (const bad of ['{}', '[1]', '[{"name":"","qty":1,"unit":""}]', '[{"name":"a","qty":"1","unit":""}]', '[{"name":"a","qty":1}]', '[{"name":"a","unit":""}]'])
       await expect(as(A, `insert into recipes (household_id, name, ingredients) values ($1, 'x', $2::jsonb)`, [hh, bad]), bad).rejects.toThrow(/check constraint/);
   });
-  it('prévient une fois par foyer des produits à finir', async () => {
+  it('prévient à l’heure et avec l’avance choisies par le foyer', async () => {
     await db.exec(`delete from stock_items; delete from net.sent;`);
-    for (const [n, d, p] of [['Crème', '2026-05-10', 'frigo'], ['Lait', '2026-05-11', 'frigo'], ['Riz', '2026-05-12', 'placard'], ['Glace', '2026-05-10', 'congelateur'], ['Vieux', '2026-05-09', 'frigo']])
+    for (const [n, d, p] of [['Crème', '2026-05-10', 'frigo'], ['Lait', '2026-05-11', 'frigo'], ['Beurre', '2026-05-11', 'frigo'], ['Riz', '2026-05-13', 'placard'], ['Glace', '2026-05-11', 'congelateur']])
       await as(A, 'insert into stock_items (household_id, name, expires, place) values ($1,$2,$3,$4)', [hh, n, d, p]);
-    await db.query(`select notify_expiring('2026-05-10')`);
-    const sent = (await db.query<{ body: Record<string, string> }>('select body from net.sent')).rows.map(x => x.body);
-    expect(sent).toEqual([{ household: hh, tag: 'frigo', title: '2 produits à finir vite', body: 'Crème, Lait' }]);
+    const run = async (at: string) => { await db.query('select notify_expiring($1)', [at]); const r = (await db.query<{ body: Record<string, string> }>('select body from net.sent')).rows.map(x => [x.body.title, x.body.body, x.body.tag]); await db.exec('delete from net.sent'); return r; };
+    const set = (v: string) => as(B, `update households set ${v}`);
+    await set(`time_zone = 'America/Martinique'`);
+    // 22 h UTC = 18 h en Martinique, le 10 mai : par défaut, la veille.
+    expect(await run('2026-05-10T22:00:05Z')).toEqual([['2 produits à finir demain', 'Beurre, Lait', 'frigo']]);
+    for (const at of ['2026-05-10T21:00:00Z', '2026-05-10T23:00:00Z', '2026-05-10T16:00:00Z', '2026-05-09T04:00:00Z']) expect(await run(at), at).toEqual([]);
+    await set('alert_hour = 21, alert_days = 0');
+    // 1 h UTC le 11 est encore le 10 au soir en Martinique.
+    expect(await run('2026-05-11T01:00:00Z')).toEqual([['Un produit à finir aujourd\'hui', 'Crème', 'frigo']]);
+    await set('alert_days = 3'); expect(await run('2026-05-11T01:00:00Z')).toEqual([['Un produit à finir dans 3 jours', 'Riz', 'frigo']]);
+    await set('alert_hour = null'); expect(await run('2026-05-11T01:00:00Z')).toEqual([]);
+    await set(`alert_hour = 18, alert_days = 1, time_zone = 'Mars/Base'`); expect(await run('2026-05-10T16:00:00Z')).toHaveLength(1);
+    await expect(set('alert_hour = 24')).rejects.toThrow(/check constraint/);
     await expect(as(A, 'select notify_expiring()')).rejects.toThrow(/permission denied/);
   });
 });

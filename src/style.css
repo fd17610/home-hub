@@ -214,6 +214,7 @@ main > .page.feed { min-height: calc(100dvh - 56px); display: flex; flex-directi
 .stock { display: flex; align-items: center; gap: 4px; } .stock .expense { flex: 1; }
 .expense small.urgent { color: var(--bad); font-weight: 560; }
 .expense small.saves { color: var(--brand); font-weight: 560; }
+.alert-line { margin-top: 24px; }
 .idle { margin-top: 16px; }
 .base { margin-top: 24px; } .base summary { min-height: 44px; line-height: 44px; font-weight: 600; cursor: pointer; }
 .putaway { padding: 4px 0; } .putaway .two { padding: 0 0 10px 34px; }

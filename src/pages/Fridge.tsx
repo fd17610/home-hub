@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, ChevronRight, Plus } from 'lucide-react';
 import { today } from '../lib/calc';
 import { BASE_RECIPES } from '../lib/baseRecipes';
-import { daysBetween, expiring, expiryLabel, mealIdeas, PLACES, quantity } from '../lib/kitchen';
+import { alertLabel, daysBetween, expiring, expiryLabel, mealIdeas, PLACES, quantity } from '../lib/kitchen';
 import type { Recipe, StockItem } from '../lib/types';
 import { useApp } from '../ui/app';
 import { Empty, KitchenTabs } from '../ui/kit';
@@ -11,7 +11,7 @@ import { RecipeView } from '../ui/RecipeSheets';
 import { StockSheet } from '../ui/StockSheets';
 
 export function Fridge() {
-  const { state, store, toast } = useApp();
+  const { state, store, household, toast } = useApp();
   const d = state.data, t = today();
   const [form, setForm] = useState<StockItem | 'new' | null>(null);
   const [recipe, setRecipe] = useState<Recipe | null>(null);
@@ -50,6 +50,7 @@ export function Fridge() {
         const rows = d.stock_items.filter(s => s.place === p.value && !soon.includes(s)).sort((a, b) => (a.expires ?? '9').localeCompare(b.expires ?? '9') || a.name.localeCompare(b.name, 'fr'));
         return rows.length > 0 && <section key={p.value} className="day"><h2>{p.label}</h2><ul className="list">{rows.map(s => row(s))}</ul></section>;
       })}
+      {d.stock_items.length > 0 && <p className="muted alert-line">{alertLabel(household) ? `Alerte ${alertLabel(household)}.` : 'Alerte désactivée.'} <a className="link" href="#reglages">Régler</a></p>}
       {form && <StockSheet item={form === 'new' ? undefined : form} onClose={() => setForm(null)} />}
       {recipe && <RecipeView recipe={recipe} servings={people} onClose={() => setRecipe(null)} onPlan={servings => { setPlan({ date: t, slot: 'soir', recipe, servings }); setRecipe(null); }} />}
       {plan && <MealSheet draft={plan} onClose={() => setPlan(null)} />}

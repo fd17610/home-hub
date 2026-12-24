@@ -1,5 +1,5 @@
 import type { Op } from './store';
-import type { Data, Id, Ingredient, Meal, Place, Recipe, ShoppingItem, StockItem } from './types';
+import type { Data, Household, Id, Ingredient, Meal, Place, Recipe, ShoppingItem, StockItem } from './types';
 
 // ─── Dates ──────────────────────────────────────────────────
 const parse = (s: string) => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); };
@@ -267,6 +267,13 @@ export function mealIdeas(d: Data, extra: Recipe[], people: number, today: strin
   }
   return out.sort((a, b) => a.rank - b.rank || b.recipe.ingredients.length - a.recipe.ingredients.length || a.recipe.name.localeCompare(b.recipe.name, 'fr'));
 }
+
+export const ALERT_DAYS = ['Le jour même', 'La veille', '2 jours avant', '3 jours avant', '5 jours avant', '7 jours avant'].map((label, i) => ({ value: [0, 1, 2, 3, 5, 7][i], label }));
+/** « la veille à 18 h », ou null si l'alerte est coupée. */
+export const alertLabel = (h: Household): string | null => {
+  const { alert_hour: hour = 18, alert_days: days = 1 } = h;
+  return hour === null ? null : `${(ALERT_DAYS.find(a => a.value === days)?.label ?? `${days} jours avant`).toLowerCase()} à ${hour} h`;
+};
 
 /** Repas cuisiné : on retire ses ingrédients des réserves, les plus proches de la date d'abord. */
 export function cookOps(d: Data, m: Meal): { ops: Op[]; undo: Op[]; used: number } {
