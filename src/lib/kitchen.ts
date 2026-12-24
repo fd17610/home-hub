@@ -84,6 +84,30 @@ export const productKey = (name: string) => name.toLowerCase().replace(/œ/g, 'o
   .replace(/\(.*?\)/g, ' ').split(/[^a-z0-9%]+/).filter(w => w && !/^(de|d|du|des|la|le|les|l|a|au|aux|en)$/.test(w))
   .map(w => (w.length > 3 ? w.replace(/[sx]$/, '') : w)).join(' ');
 
+/** Mots qui font un autre produit : le lait de coco n'est pas du lait, la compote n'est pas une pomme. */
+const OTHER = new Set('coco brisee feuilletee sablee pizza terre jus sauce soupe compote confiture sirop coulis concentre bouillon poudre glace sec seche chip biscuit gateau tartiner dessert vapeur amande soja cacahuete mie epice campagne foie chevre'.split(' '));
+/** La couleur ne change rien à un oignon, mais tout à un haricot ou à un fromage. */
+const COLORED = /^(haricot|fromage|chocolat)$/, COLOR = /^(rouge|vert|verte|blanc|blanche|noir|noire|beurre)$/;
+/** Un même usage en cuisine, quel que soit le nom sur l'emballage. */
+const SAME: [RegExp, string][] = [
+  [/^(spaghetti|tagliatelle|macaroni|penne|coquillette|farfalle|fusilli|linguine|torsade)( .*)?$/, 'pate'],
+  [/^(fromage rape|(gruyere|emmental|comte|mozzarella|cheddar)( rapee?)?)$/, 'fromage'],
+  [/^(steak|boeuf|viande)( .*)? hachee?( .*)?$|^steak$/, 'viande hachee'],
+  [/^(blanc|filet|cuisse|pilon|escalope|haut cuisse|aiguillette)s? poulet$/, 'poulet'],
+  [/^(cabillaud|colin|merlu|dorade|daurade|thazard|vivaneau|lieu)( .*)?$/, 'poisson'],
+  [/^(filet|pave|darne)s? (saumon|poisson)$/, '$2'],
+  [/^(laitue|batavia|romaine|scarole)$/, 'salade'], [/^potiron$|^potimarron$|^citrouille$/, 'giraumon'],
+];
+const useKey = (name: string) => { const k = productKey(name); for (const [r, to] of SAME) if (r.test(k)) return k.replace(r, to); return k; };
+/** « Crème fraîche » peut servir de « crème », « lait demi-écrémé » de « lait ». */
+export function usable(stock: string, ingredient: string): boolean {
+  const a = useKey(stock), b = useKey(ingredient);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const x = a.split(' '), y = b.split(' '), [small, big] = x.length < y.length ? [x, y] : [y, x];
+  return small.every(w => big.includes(w)) && !big.some(w => !small.includes(w) && (OTHER.has(w) || (COLOR.test(w) && big.some(x => COLORED.test(x)))));
+}
+
 // ─── Rayons ─────────────────────────────────────────────────
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const words = (s: string) => new Set(s.split(' '));
@@ -170,6 +194,8 @@ export function shoppingNeeds(d: Data, meals: Meal[], today: string, aisles: str
       if (!missing) { need.buy = false; need.note = 'Assez en réserve'; }
       else if (free > 0) { const f = nice(free, n.dim); need.note = `${quantity(f.qty, f.unit)} en réserve`; }
     }
+    const near = need.buy && !stock.length && d.stock_items.find(s => (!s.expires || s.expires >= today) && s.qty !== 0 && usable(s.name, n.name));
+    if (near) { need.buy = false; need.note = `${near.name} en réserve, à vérifier`; }
     if (need.buy && loose) { need.buy = false; need.note = 'En réserve, à vérifier'; }
     if (need.buy && pending.length && !merge) { need.buy = false; need.note = 'Déjà dans la liste'; }
     if (need.buy && merge) need.note = `S’ajoute à la liste (${quantity(merge.qty, merge.unit)})`;
@@ -212,7 +238,35 @@ export function expiryLabel(expires: string, today: string): string {
   const [y, m, d] = expires.split('-').map(Number);
   return 'Jusqu’au ' + new Date(y, m - 1, d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', ...(y !== Number(today.slice(0, 4)) && { year: 'numeric' }) });
 }
-export const recipesWith = (d: Data, name: string) => { const k = productKey(name); return d.recipes.filter(r => r.ingredients.some(i => productKey(i.name) === k)); };
+
+export interface Idea { recipe: Recipe; /** à acheter, sel et autres bases mis à part */ missing: Ingredient[]; /** produits à finir que la recette utilise */ saves: StockItem[] }
+/** Recettes faisables avec les réserves : d'abord celles qui sauvent un produit et demandent le moins d'achats. */
+export function mealIdeas(d: Data, extra: Recipe[], people: number, today: string): Idea[] {
+  const stock = d.stock_items.filter(s => (!s.expires || s.expires >= today) && s.qty !== 0);
+  if (!stock.length) return [];
+  const urgent = new Set(expiring(stock, today).map(s => s.id));
+  const planned = new Set(d.meals.filter(m => !m.done && m.date >= today).map(m => productKey(m.title)));
+  const own = new Set(d.recipes.map(r => productKey(r.name)));
+  const out: (Idea & { rank: number })[] = [];
+  for (const recipe of [...d.recipes, ...extra.filter(r => !own.has(productKey(r.name)))]) {
+    if (planned.has(productKey(recipe.name))) continue;
+    const main = recipe.ingredients.filter(i => !SMALL.has(i.unit) && !STAPLES.test(productKey(i.name)));
+    const missing: Ingredient[] = [], saves = new Map<Id, StockItem>();
+    for (const i of main) {
+      const rows = stock.filter(s => usable(s.name, i.name));
+      const need = scale(i, recipe.servings, people), [dim, k] = base(need.unit);
+      const counted = rows.filter(s => need.qty != null && s.qty != null && base(s.unit)[0] === dim);
+      // Quantité non suivie ou autre unité : on fait confiance au produit présent.
+      const enough = rows.length > counted.length || counted.reduce((t, s) => t + s.qty! * base(s.unit)[1], 0) >= (need.qty ?? 0) * k - 1e-6;
+      if (!rows.length || !enough) missing.push(i);
+      for (const s of rows) if (urgent.has(s.id)) saves.set(s.id, s);
+    }
+    const have = main.length - missing.length;
+    if (!have || missing.length > 3 || have < missing.length) continue;
+    out.push({ recipe, missing, saves: [...saves.values()], rank: missing.length - 1.5 * saves.size - (own.has(productKey(recipe.name)) ? .5 : 0) });
+  }
+  return out.sort((a, b) => a.rank - b.rank || b.recipe.ingredients.length - a.recipe.ingredients.length || a.recipe.name.localeCompare(b.recipe.name, 'fr'));
+}
 
 /** Repas cuisiné : on retire ses ingrédients des réserves, les plus proches de la date d'abord. */
 export function cookOps(d: Data, m: Meal): { ops: Op[]; undo: Op[]; used: number } {

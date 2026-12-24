@@ -212,7 +212,9 @@ main > .page.feed { min-height: calc(100dvh - 56px); display: flex; flex-directi
 .soon { background: var(--soft); border-radius: 12px; padding: 14px 6px 4px 14px; }
 .stock { display: flex; align-items: center; gap: 4px; } .stock .expense { flex: 1; }
 .expense small.urgent { color: var(--bad); font-weight: 560; }
-.ideas { padding: 0 8px 12px 0; } .ideas .chip { background: var(--bg); font-size: .9375rem; }
+.expense small.saves { color: var(--brand); font-weight: 560; }
+.idle { margin-top: 16px; }
+.base { margin-top: 24px; } .base summary { min-height: 44px; line-height: 44px; font-weight: 600; cursor: pointer; }
 .putaway { padding: 4px 0; } .putaway .two { padding: 0 0 10px 34px; }
 .line .check { flex: 1; } .line .check span { flex: 1; }
 

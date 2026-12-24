@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { today } from '../lib/calc';
+import { BASE_RECIPES } from '../lib/baseRecipes';
 import { productKey } from '../lib/kitchen';
 import type { Recipe } from '../lib/types';
 import { useApp } from '../ui/app';
@@ -16,7 +17,11 @@ export function Recipes() {
   const [plan, setPlan] = useState<MealDraft | null>(null);
   const k = productKey(q), all = state.data.recipes;
   // On cherche aussi par ingrédient : « poulet » trouve le colombo.
-  const rows = all.filter(r => !k || productKey(r.name).includes(k) || r.ingredients.some(i => productKey(i.name).includes(k))).sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  const match = (r: Recipe) => !k || productKey(r.name).includes(k) || r.ingredients.some(i => productKey(i.name).includes(k));
+  const sort = (a: Recipe, b: Recipe) => a.name.localeCompare(b.name, 'fr');
+  const rows = all.filter(match).sort(sort);
+  const own = new Set(all.map(r => productKey(r.name)));
+  const base = BASE_RECIPES.filter(r => !own.has(productKey(r.name)) && match(r)).sort(sort);
   return (
     <div className="page narrow">
       <KitchenTabs />
@@ -26,7 +31,9 @@ export function Recipes() {
       {all.length > 0 && !rows.length && <Empty title="Aucune recette trouvée" />}
       <ul className="list">{rows.map(r => (
         <li key={r.id}><button className="expense" onClick={() => setOpen(r)}><span><b>{r.name}</b><small>{r.ingredients.length ? r.ingredients.slice(0, 4).map(i => i.name).join(', ') + (r.ingredients.length > 4 ? '…' : '') : 'Sans ingrédients'}</small></span><small className="num">{r.servings} pers.</small></button></li>))}</ul>
-      {open && <RecipeView recipe={open} onClose={() => setOpen(null)} onEdit={() => { setForm(open); setOpen(null); }} onPlan={servings => { setPlan({ date: today(), slot: 'soir', recipe: open, servings }); setOpen(null); }} />}
+      {base.length > 0 && <details className="base" open={!all.length || undefined}><summary>Recettes proposées ({base.length})</summary>
+        <ul className="list">{base.map(r => <li key={r.id}><button className="expense" onClick={() => setOpen(r)}><span><b>{r.name}</b><small>{r.ingredients.slice(0, 4).map(i => i.name).join(', ')}{r.ingredients.length > 4 && '…'}</small></span></button></li>)}</ul></details>}
+      {open && <RecipeView recipe={open} onClose={() => setOpen(null)} onEdit={open.household_id ? () => { setForm(open); setOpen(null); } : undefined} onPlan={servings => { setPlan({ date: today(), slot: 'soir', recipe: open, servings }); setOpen(null); }} />}
       {form && <RecipeForm recipe={form === 'new' ? undefined : form} onClose={() => setForm(null)} />}
       {plan && <MealSheet draft={plan} onClose={() => setPlan(null)} />}
     </div>

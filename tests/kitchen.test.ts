@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, aisleFor, cookOps, expiring, expiryLabel, ingredientLine, listOps, parseIngredient, productKey, shoppingNeeds, weekOf } from '../src/lib/kitchen';
+import { addDays, aisleFor, cookOps, expiring, expiryLabel, ingredientLine, listOps, mealIdeas, parseIngredient, productKey, shoppingNeeds, usable, weekOf } from '../src/lib/kitchen';
+import { BASE_RECIPES } from '../src/lib/baseRecipes';
 import { applyOp } from '../src/lib/store';
 import { emptyData, type Data, type Meal, type StockItem } from '../src/lib/types';
 
@@ -122,5 +123,43 @@ describe('frigo', () => {
   it('semaines du lundi au dimanche, changement d’heure compris', () => {
     expect([weekOf('2026-12-23'), weekOf('2026-12-27'), weekOf('2026-12-28')]).toEqual(['2026-12-21', '2026-12-21', '2026-12-28']);
     expect(addDays('2026-10-24', 2)).toBe('2026-10-26');
+  });
+});
+
+describe('idées de repas', () => {
+  const names = (d: Data, n = 2) => mealIdeas(d, BASE_RECIPES, n, T).map(i => i.recipe.name);
+  it('rapproche les noms d’emballage, sans confondre les produits', () => {
+    for (const [a, b] of [['Crème fraîche', 'Crème'], ['Lait demi-écrémé', 'Lait'], ['Blancs de poulet', 'Poulet'], ['Spaghettis', 'Pâtes'], ['Emmental râpé', 'Fromage râpé'], ['Steaks hachés', 'Viande hachée'], ['Pavés de saumon', 'Pavés de saumon'], ['Tomates cerises', 'Tomates'], ['Oignons rouges', 'Oignon']]) expect(usable(a, b), `${a} / ${b}`).toBe(true);
+    for (const [a, b] of [['Lait de coco', 'Lait'], ['Pomme', 'Pommes de terre'], ['Pâte brisée', 'Pâtes'], ['Jus de citron', 'Citron'], ['Sauce tomate', 'Tomates'], ['Riz', 'Farine'], ['Haricots verts', 'Haricots rouges'], ['Glace au lait', 'Lait'], ['Fromage blanc', 'Fromage râpé'], ['Pâté de campagne', 'Pâtes']]) expect(usable(a, b), `${a} / ${b}`).toBe(false);
+  });
+  it('commence par ce qui périme et demande le moins d’achats', () => {
+    const d = emptyData();
+    stock(d, '1', 'Œufs', 6); stock(d, '2', 'Pâtes', 1, 'kg'); stock(d, '3', 'Lardons', 200, 'g', { expires: '2026-12-24' }); stock(d, '4', 'Parmesan', null);
+    const [first] = mealIdeas(d, BASE_RECIPES, 2, T);
+    expect([first.recipe.name, first.missing, first.saves.map(s => s.name)]).toEqual(['Pâtes carbonara', [], ['Lardons']]);
+  });
+  it('tient compte des quantités, des dates et des repas déjà prévus', () => {
+    const d = emptyData();
+    stock(d, '1', 'Farine', 1, 'kg'); stock(d, '2', 'Œufs', 1); stock(d, '3', 'Lait', 1, 'l'); stock(d, '4', 'Beurre', 250, 'g');
+    const crepes = () => mealIdeas(d, BASE_RECIPES, 2, T).find(i => i.recipe.name === 'Crêpes');
+    expect(crepes()!.missing.map(i => i.name)).toEqual(['Œufs']);
+    d.stock_items[1].qty = 2; expect(crepes()!.missing).toEqual([]);
+    d.stock_items[2].expires = '2026-12-22'; expect(crepes()!.missing.map(i => i.name)).toEqual(['Lait']);
+    d.meals.push({ id: 'x', household_id: 'h', date: T, slot: 'soir', recipe_id: null, title: 'Crêpes', servings: 2, listed: 0, done: false, created_at: '1' });
+    expect(crepes()).toBeUndefined();
+  });
+  it('préfère la recette du carnet à celle proposée, et se tait sans réserves', () => {
+    const d = emptyData(); expect(names(d)).toEqual([]);
+    stock(d, '1', 'Œufs', 12); recipe(d, 'Crêpes', 2, '3 œufs');
+    expect(names(d).filter(n => n === 'Crêpes')).toHaveLength(1);
+    expect(mealIdeas(d, BASE_RECIPES, 2, T).find(i => i.recipe.name === 'Crêpes')!.recipe.household_id).toBe('h');
+  });
+  it('toutes les recettes proposées sont lisibles', () => {
+    for (const r of BASE_RECIPES) { expect(r.ingredients.length, r.name).toBeGreaterThan(3); for (const i of r.ingredients) expect(i.qty != null || /^(Sel|Poivre)$/.test(i.name), `${r.name} : ${i.name}`).toBe(true); }
+    expect(new Set(BASE_RECIPES.map(r => r.name)).size).toBe(BASE_RECIPES.length);
+  });
+  it('la liste signale un produit proche au lieu de le racheter', () => {
+    const d = emptyData(); recipe(d, 'a', 2, '20 cl de crème'); meal(d, '1', 'a', 2); stock(d, '1', 'Crème fraîche', null);
+    expect(shoppingNeeds(d, d.meals, T, AISLES)[0]).toMatchObject({ buy: false, note: 'Crème fraîche en réserve, à vérifier' });
   });
 });

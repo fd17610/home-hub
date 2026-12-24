@@ -21,6 +21,7 @@ Application web du foyer : compte commun réparti selon les revenus, dépenses, 
 - **Recettes** : un ingrédient par ligne (`200 g de farine`, `3 œufs`, `sel`). Les quantités suivent le nombre de personnes.
 - **Planning** : midi et soir, avec une recette ou un texte libre. « Créer la liste de courses » additionne les ingrédients, retire les réserves et ce qui est déjà dans la liste, puis montre le résultat avant de l'ajouter.
 - **Frigo** : frigo, congélateur et placard, avec quantités et dates. « C'est cuisiné » retire les ingrédients du repas ; la fin des courses propose d'y ranger les achats. Chaque jour à 12 h UTC, `notify_expiring` prévient de ce qui se périme le jour même ou le lendemain.
+- **Idées de repas** : dans Frigo et à l'ajout d'un repas. Les recettes du carnet et celles proposées par l'application (`src/lib/baseRecipes.ts`) sont classées selon les réserves, en commençant par ce qui périme.
 - Règles dans `src/lib/kitchen.ts`.
 
 ## Mise en ligne
